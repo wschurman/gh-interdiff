@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/cli/go-gh/v2/pkg/auth"
 )
 
 var defaultExcludes = []string{
@@ -15,6 +17,7 @@ var defaultExcludes = []string{
 
 type viewContext struct {
 	Repo       string
+	Host       string
 	PR         int
 	Title      string
 	HeadT      string
@@ -124,8 +127,9 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 		return nil, err
 	}
 
+	host, _ := auth.DefaultHost()
 	return &viewContext{
-		Repo: repo, PR: opts.pr, Title: pr.Title,
+		Repo: repo, Host: host, PR: opts.pr, Title: pr.Title,
 		HeadT: headT, HeadNow: headNow,
 		BaseT: baseT, BaseNow: baseNow,
 		Conflicts: real, DiffText: text, Files: files,

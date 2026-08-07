@@ -14,6 +14,23 @@ func esc(s string) string {
 	return html.EscapeString(s)
 }
 
+func prURL(host, repo string, pr int) string {
+	return fmt.Sprintf("https://%s/%s/pull/%d", host, repo, pr)
+}
+
+func commitURL(host, repo, sha string) string {
+	return fmt.Sprintf("https://%s/%s/commit/%s", host, repo, sha)
+}
+
+// commitLink renders sha as a link to its commit page, shortened to n chars.
+func commitLink(host, repo, sha string, n int) string {
+	if sha == "" {
+		return ""
+	}
+	return fmt.Sprintf("<a href=\"%s\" target=_blank rel=noopener>%s</a>",
+		esc(commitURL(host, repo, sha)), esc(short(sha, n)))
+}
+
 const cssText = `
 :root{--bg:#fff;--fg:#1f2328;--mut:#59636e;--bd:#d1d9e0;--sub:#f6f8fa;
 --add:#e6ffec;--addb:#aceebb;--del:#ffebe9;--delb:#ffcecb;--acc:#0969da}
@@ -27,6 +44,10 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);
 border-bottom:1px solid var(--bd);padding:12px 20px}
 h1{font-size:16px;font-weight:600;margin:0 0 6px}
 .meta{color:var(--mut);font-size:12px;font-family:ui-monospace,monospace}
+header h1 a{color:inherit;text-decoration:none}
+header h1 a:hover{text-decoration:underline}
+.meta a,.cm a{color:var(--acc);text-decoration:none}
+.meta a:hover,.cm a:hover{text-decoration:underline}
 .warn{background:var(--del);border:1px solid var(--delb);border-radius:6px;
 padding:8px 12px;margin:10px 0;font-size:13px}
 .wrap{display:flex;align-items:flex-start;gap:20px;padding:20px}
@@ -121,20 +142,19 @@ document.addEventListener('click',function(ev){
 
 // commentRow renders one comment as a table row. Outdated ones are visually
 // distinct.
-func commentRow(c *comment) string {
+func commentRow(c *comment, host, repo string) string {
 	cls, tag := "cm", ""
 	if c.badge != nil {
+		link := commitLink(host, repo, c.badge.commitID, 7)
 		if c.badge.kind == "outdated" {
 			cls = "cm out"
 			tag = fmt.Sprintf(" <span class=pill>outdated</span>"+
 				" <span class=st>&middot; was %s:%d @ %s</span>",
-				esc(c.badge.origPath), c.badge.origLine,
-				esc(short(c.badge.commitID, 7)))
+				esc(c.badge.origPath), c.badge.origLine, link)
 		} else {
 			tag = fmt.Sprintf(" <span class=st>&middot; relocated from "+
 				"%s:%d @ %s</span>",
-				esc(c.badge.origPath), c.badge.origLine,
-				esc(short(c.badge.commitID, 7)))
+				esc(c.badge.origPath), c.badge.origLine, link)
 		}
 	}
 	return fmt.Sprintf("<tr><td colspan=3 class='%s'>"+
@@ -159,12 +179,17 @@ func renderPage(ctx *viewContext, token string) string {
 	fmt.Fprintf(&b, "<!doctype html><meta charset=utf-8>"+
 		"<title>%s#%d since review</title>"+
 		"<style>%s</style><header>", esc(ctx.Repo), ctx.PR, cssText)
-	fmt.Fprintf(&b, "<h1>%s</h1>", esc(ctx.Title))
-	fmt.Fprintf(&b, "<div class=meta>%s#%d &nbsp;|&nbsp; "+
+	pr := prURL(ctx.Host, ctx.Repo, ctx.PR)
+	fmt.Fprintf(&b, "<h1><a href=\"%s\" target=_blank rel=noopener>%s</a></h1>",
+		esc(pr), esc(ctx.Title))
+	fmt.Fprintf(&b, "<div class=meta>"+
+		"<a href=\"%s\" target=_blank rel=noopener>%s#%d</a> &nbsp;|&nbsp; "+
 		"reviewed %s &rarr; now %s &nbsp;|&nbsp; base %s &rarr; %s</div>",
-		esc(ctx.Repo), ctx.PR,
-		esc(short(ctx.HeadT, 12)), esc(short(ctx.HeadNow, 12)),
-		esc(short(ctx.BaseT, 12)), esc(short(ctx.BaseNow, 12)))
+		esc(pr), esc(ctx.Repo), ctx.PR,
+		commitLink(ctx.Host, ctx.Repo, ctx.HeadT, 12),
+		commitLink(ctx.Host, ctx.Repo, ctx.HeadNow, 12),
+		commitLink(ctx.Host, ctx.Repo, ctx.BaseT, 12),
+		commitLink(ctx.Host, ctx.Repo, ctx.BaseNow, 12))
 	if len(ctx.Conflicts) > 0 {
 		var codes []string
 		for _, c := range ctx.Conflicts {
@@ -240,7 +265,7 @@ func renderPage(ctx *viewContext, token string) string {
 					here = append(here, byOld[rowKey{left, l.Old}]...)
 				}
 				for _, c := range here {
-					b.WriteString(commentRow(c))
+					b.WriteString(commentRow(c, ctx.Host, ctx.Repo))
 				}
 			}
 			b.WriteString("</table>")
