@@ -140,6 +140,27 @@ func TestRelocate(t *testing.T) {
 	}
 }
 
+func TestRemoteForRepo(t *testing.T) {
+	t.Chdir(t.TempDir())
+	mustGit(t, "init", "-q")
+	mustGit(t, "remote", "add", "origin", "git@github.com:me/fork.git")
+	mustGit(t, "remote", "add", "upstream", "https://github.com/acme/base.git")
+
+	if got := remoteForRepo("acme/base"); got != "upstream" {
+		t.Errorf("remoteForRepo(base) = %q, want upstream", got)
+	}
+	if got := remoteForRepo("me/fork"); got != "origin" {
+		t.Errorf("remoteForRepo(fork) = %q, want origin", got)
+	}
+	if got := remoteForRepo("no/match"); got != "" {
+		t.Errorf("remoteForRepo(no match) = %q, want empty", got)
+	}
+	// resolveRemote falls back to origin when nothing matches.
+	if got := resolveRemote("", "no/match"); got != "origin" {
+		t.Errorf("resolveRemote fallback = %q, want origin", got)
+	}
+}
+
 func TestParseDiff(t *testing.T) {
 	diff := `diff --git a/x.txt b/x.txt
 index 000..111 100644

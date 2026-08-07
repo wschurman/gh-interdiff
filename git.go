@@ -50,6 +50,60 @@ func git(args ...string) (string, error) {
 	return out, nil
 }
 
+// resolveRemote picks the git remote to fetch from. An explicit value wins;
+// otherwise it finds the remote whose URL points at repo (owner/name), so a
+// fork checkout (origin=fork, upstream=base) fetches the PR's pull ref from
+// the base repo where it actually exists. It falls back to "origin".
+func resolveRemote(explicit, repo string) string {
+	if explicit != "" {
+		return explicit
+	}
+	if r := remoteForRepo(repo); r != "" {
+		return r
+	}
+	return "origin"
+}
+
+func remoteForRepo(repo string) string {
+	out, err := git("remote")
+	if err != nil {
+		return ""
+	}
+	want := strings.ToLower(repo)
+	for _, name := range strings.Fields(out) {
+		u, _, code := gitRaw("remote", "get-url", name)
+		if code != 0 {
+			continue
+		}
+		if strings.ToLower(repoFromURL(strings.TrimSpace(u))) == want {
+			return name
+		}
+	}
+	return ""
+}
+
+// repoFromURL extracts "owner/name" from a git remote URL. It handles the
+// https://, ssh://, and scp-like git@host:owner/name forms.
+func repoFromURL(u string) string {
+	u = strings.TrimSuffix(u, ".git")
+	u = strings.TrimPrefix(u, "ssh://")
+	u = strings.TrimPrefix(u, "https://")
+	u = strings.TrimPrefix(u, "http://")
+	u = strings.TrimPrefix(u, "git://")
+	// scp-like syntax: git@host:owner/name
+	if i := strings.Index(u, ":"); i >= 0 && !strings.Contains(u[:i], "/") {
+		u = u[i+1:]
+	}
+	if at := strings.LastIndex(u, "@"); at >= 0 {
+		u = u[at+1:]
+	}
+	parts := strings.Split(u, "/")
+	if len(parts) >= 2 {
+		return parts[len(parts)-2] + "/" + parts[len(parts)-1]
+	}
+	return u
+}
+
 func mergeBase(a, b string) (string, error) {
 	out, err := git("merge-base", a, b)
 	return strings.TrimSpace(out), err

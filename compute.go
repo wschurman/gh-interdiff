@@ -34,6 +34,7 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 	if err != nil {
 		return nil, err
 	}
+	remote := resolveRemote(opts.remote, repo)
 	pr, err := fetchPR(gh, repo, opts.pr)
 	if err != nil {
 		return nil, err
@@ -59,15 +60,15 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 		return nil, fmt.Errorf("invalid review-time SHA %q", headT)
 	}
 
-	if err := fetchShas(opts.remote, opts.pr, []string{headT, headNow}); err != nil {
+	if err := fetchShas(remote, opts.pr, []string{headT, headNow}); err != nil {
 		return nil, err
 	}
 	// --end-of-options guards against a base ref name that begins with "-".
-	gitRaw("fetch", "--quiet", opts.remote, "--end-of-options", target)
-	tref := opts.remote + "/" + target
+	gitRaw("fetch", "--quiet", remote, "--end-of-options", target)
+	tref := remote + "/" + target
 	if !haveObject(tref) {
 		return nil, fmt.Errorf("could not resolve %s; fetching %q from %q failed",
-			tref, target, opts.remote)
+			tref, target, remote)
 	}
 	if !haveObject(headT) {
 		return nil, fmt.Errorf("%s unavailable; likely orphaned by a force-push. "+
@@ -112,7 +113,7 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 	}
 
 	files := parseDiff(text)
-	classified, err := classifyComments(gh, repo, opts.pr, headNow, tree, opts.remote)
+	classified, err := classifyComments(gh, repo, opts.pr, headNow, tree, remote)
 	if err != nil {
 		return nil, err
 	}

@@ -35,7 +35,7 @@ When <pr> is omitted, it is inferred from the current branch.
 Flags:
   --non-interactive   print the incremental diff to stdout instead of serving
   --repo owner/name   repository (default: repo of the current directory; requires <pr>)
-  --remote name       git remote to fetch from (default: origin)
+  --remote name       git remote to fetch from (default: the remote matching the repo)
   --since SHA         head SHA at review time (default: your last submitted review)
   --reviewer LOGIN    whose last review anchors the diff (default: @me)
   --exclude GLOB      extra path glob to exclude (repeatable)
@@ -87,7 +87,7 @@ func runReview(args []string) error {
 	var nonInteractive bool
 	fs.BoolVar(&nonInteractive, "non-interactive", false, "print the diff to stdout")
 	fs.StringVar(&opts.repo, "repo", "", "repository as owner/name")
-	fs.StringVar(&opts.remote, "remote", "origin", "git remote to fetch from")
+	fs.StringVar(&opts.remote, "remote", "", "git remote to fetch from (default: auto-detect)")
 	fs.StringVar(&opts.since, "since", "", "head SHA at review time")
 	fs.StringVar(&opts.reviewer, "reviewer", "@me", "whose last review anchors the diff")
 	fs.Var(&excl, "exclude", "extra path glob to exclude (repeatable)")
@@ -162,20 +162,31 @@ func inferPR(repo string) (int, error) {
 }
 
 // parseInterleaved parses flags that may appear before or after positional
-// arguments, which the flag package does not support on its own.
+// arguments, which the flag package does not support on its own. A "--"
+// terminator is honored: everything after it is positional, even if it looks
+// like a flag.
 func parseInterleaved(fs *flag.FlagSet, args []string) ([]string, error) {
 	var pos []string
-	rest := args
-	for {
-		if err := fs.Parse(rest); err != nil {
+	for len(args) > 0 {
+		before := len(args)
+		if err := fs.Parse(args); err != nil {
 			return nil, err
 		}
-		if fs.NArg() == 0 {
+		rest := fs.Args()
+		// flag.Parse stops at the first non-flag token or at a "--" that it
+		// consumes. If the last token it consumed was "--", the terminator
+		// was hit and everything remaining is positional.
+		consumed := args[:before-len(rest)]
+		if n := len(consumed); n > 0 && consumed[n-1] == "--" {
+			return append(pos, rest...), nil
+		}
+		if len(rest) == 0 {
 			return pos, nil
 		}
-		pos = append(pos, fs.Arg(0))
-		rest = fs.Args()[1:]
+		pos = append(pos, rest[0])
+		args = rest[1:]
 	}
+	return pos, nil
 }
 
 func cmdDiff(opts *options, gh *ghClient) error {
