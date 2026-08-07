@@ -14,29 +14,33 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
 	"strconv"
 	"strings"
+
+	gh "github.com/cli/go-gh/v2"
 )
 
 const usageText = `gh pr-since -- review what changed in a GitHub PR since you last reviewed it,
 without base-branch churn.
 
 Usage:
-  gh pr-since diff  <pr> [flags]   print the incremental diff
-  gh pr-since serve <pr> [flags]   open it in a browser, with comments
-  gh pr-since pin   <pr> [flags]   pin the current head so a force-push cannot orphan it
+  gh pr-since [<pr>] [flags]
+
+When <pr> is omitted, it is inferred from the current branch.
 
 Flags:
-  --repo owner/name   repository (default: repo of the current directory)
+  --non-interactive   print the incremental diff to stdout instead of serving
+  --repo owner/name   repository (default: repo of the current directory; requires <pr>)
   --remote name       git remote to fetch from (default: origin)
   --since SHA         head SHA at review time (default: your last submitted review)
   --reviewer LOGIN    whose last review anchors the diff (default: @me)
   --exclude GLOB      extra path glob to exclude (repeatable)
-  --port N            serve: port to listen on (default: random)
-  --no-open           serve: do not open a browser
+  --port N            port to listen on (default: random)
+  --no-open           do not open a browser
 
 Requires: git >= 2.38, gh CLI (authenticated).
 `
@@ -65,62 +69,96 @@ func main() {
 }
 
 func run(args []string) error {
-	if len(args) == 0 {
-		fmt.Print(usageText)
-		return fmt.Errorf("missing command")
+	if len(args) > 0 {
+		switch args[0] {
+		case "-h", "--help", "help":
+			fmt.Print(usageText)
+			return nil
+		}
 	}
-	cmd := args[0]
-	switch cmd {
-	case "-h", "--help", "help":
-		fmt.Print(usageText)
-		return nil
-	case "diff", "serve", "pin":
-	default:
-		fmt.Print(usageText)
-		return fmt.Errorf("unknown command %q", cmd)
-	}
+	return runReview(args)
+}
 
+func runReview(args []string) error {
 	opts := &options{}
-	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	fs := flag.NewFlagSet("pr-since", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Print(usageText) }
+	var excl stringList
+	var nonInteractive bool
+	fs.BoolVar(&nonInteractive, "non-interactive", false, "print the diff to stdout")
 	fs.StringVar(&opts.repo, "repo", "", "repository as owner/name")
 	fs.StringVar(&opts.remote, "remote", "origin", "git remote to fetch from")
-	var excl stringList
-	if cmd == "diff" || cmd == "serve" {
-		fs.StringVar(&opts.since, "since", "", "head SHA at review time")
-		fs.StringVar(&opts.reviewer, "reviewer", "@me", "whose last review anchors the diff")
-		fs.Var(&excl, "exclude", "extra path glob to exclude (repeatable)")
-	}
-	if cmd == "serve" {
-		fs.IntVar(&opts.port, "port", 0, "port to listen on")
-		fs.BoolVar(&opts.noOpen, "no-open", false, "do not open a browser")
-	}
+	fs.StringVar(&opts.since, "since", "", "head SHA at review time")
+	fs.StringVar(&opts.reviewer, "reviewer", "@me", "whose last review anchors the diff")
+	fs.Var(&excl, "exclude", "extra path glob to exclude (repeatable)")
+	fs.IntVar(&opts.port, "port", 0, "port to listen on")
+	fs.BoolVar(&opts.noOpen, "no-open", false, "do not open a browser")
 
-	pos, err := parseInterleaved(fs, args[1:])
+	pos, err := parseInterleaved(fs, args)
 	if err != nil {
 		return err
 	}
 	opts.exclude = excl
-	if len(pos) != 1 {
-		return fmt.Errorf("expected exactly one <pr> argument")
-	}
-	opts.pr, err = strconv.Atoi(pos[0])
-	if err != nil {
-		return fmt.Errorf("invalid PR number %q", pos[0])
+	if err := resolvePRNumber(opts, pos); err != nil {
+		return err
 	}
 
-	gh, err := newGHClient()
+	ghc, err := newGHClient()
 	if err != nil {
 		return err
 	}
-	switch cmd {
-	case "diff":
-		return cmdDiff(opts, gh)
-	case "serve":
-		return cmdServe(opts, gh)
-	default:
-		return cmdPin(opts, gh)
+	if nonInteractive {
+		return cmdDiff(opts, ghc)
 	}
+	return cmdServe(opts, ghc)
+}
+
+// resolvePRNumber takes the PR number from the positional arguments, or
+// infers it from the current branch when none is given.
+func resolvePRNumber(opts *options, pos []string) error {
+	switch len(pos) {
+	case 0:
+		pr, err := inferPR(opts.repo)
+		if err != nil {
+			return err
+		}
+		opts.pr = pr
+		return nil
+	case 1:
+		pr, err := strconv.Atoi(pos[0])
+		if err != nil {
+			return fmt.Errorf("invalid PR number %q", pos[0])
+		}
+		opts.pr = pr
+		return nil
+	default:
+		return fmt.Errorf("expected at most one <pr> argument, got %d", len(pos))
+	}
+}
+
+// inferPR resolves the PR for the current branch via `gh pr view`, which
+// already knows how to map a branch to its PR (fork remotes included).
+func inferPR(repo string) (int, error) {
+	if repo != "" {
+		return 0, fmt.Errorf("cannot infer the PR number when --repo is set; " +
+			"pass a PR number")
+	}
+	stdout, stderr, err := gh.Exec("pr", "view", "--json", "number")
+	if err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return 0, fmt.Errorf("no PR number given and none found for the "+
+			"current branch:\n%s", msg)
+	}
+	var out struct {
+		Number int `json:"number"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil || out.Number == 0 {
+		return 0, fmt.Errorf("could not parse the PR number from `gh pr view`")
+	}
+	return out.Number, nil
 }
 
 // parseInterleaved parses flags that may appear before or after positional
@@ -159,23 +197,6 @@ func cmdDiff(opts *options, gh *ghClient) error {
 	} else {
 		os.Stdout.WriteString(c.DiffText)
 	}
-	return nil
-}
-
-func cmdPin(opts *options, gh *ghClient) error {
-	repo, err := resolveRepo(opts.repo)
-	if err != nil {
-		return err
-	}
-	pr, err := fetchPR(gh, repo, opts.pr)
-	if err != nil {
-		return err
-	}
-	head := pr.Head.SHA
-	if err := fetchShas(opts.remote, opts.pr, []string{head}); err != nil {
-		return err
-	}
-	fmt.Printf("pinned %s at %s/%d/%s\n", short(head, 12), refNS, opts.pr, head)
 	return nil
 }
 

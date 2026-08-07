@@ -60,7 +60,7 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 	tref := opts.remote + "/" + target
 	if !haveObject(headT) {
 		return nil, fmt.Errorf("%s unavailable; likely orphaned by a force-push. "+
-			"Use `gh pr-since pin` on a push webhook.", short(headT, 12))
+			"Pass --since with a commit that still exists.", short(headT, 12))
 	}
 
 	baseT, err := mergeBase(headT, tref)
