@@ -84,7 +84,15 @@ The tool excludes common generated and lock files by default (for example
 `package-lock.json`, `*.lock`, `go.sum`, `*.pb.go`). Use `--exclude` to add
 more.
 
-## Inline review comments
+## Browser view
+
+The browser view shows the incremental diff with syntax highlighting. It
+picks a language from each file name and colors the code with GitHub's light
+and dark palettes, following your system theme. Highlighting runs on the
+server, so the page still loads no external resources. The PR title, the
+`repo#number` reference, and every commit hash link to GitHub.
+
+### Inline review comments
 
 The browser view places existing review comments next to the code they refer
 to. It maps each comment exactly, never by guesswork:

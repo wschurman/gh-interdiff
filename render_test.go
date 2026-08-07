@@ -33,6 +33,33 @@ func TestRenderLinks(t *testing.T) {
 	}
 }
 
+func TestRenderHighlightsCode(t *testing.T) {
+	ctx := &viewContext{
+		Repo: "o/r", Host: "github.com", PR: 1, Title: "t",
+		Files: []*fileDiff{{
+			Path:   "main.go",
+			Status: "modified",
+			Hunks: []*hunk{{
+				Header: "@@ -1,2 +1,2 @@",
+				Lines: []diffLine{
+					{"ctx", 1, 1, "package main"},
+					{"del", 2, 0, "var x = 1"},
+					{"add", 0, 2, "var y = 2"},
+				},
+			}},
+		}},
+	}
+	html := renderPage(ctx, "tok")
+	// The added line sits in an "add" row and its keyword is colored.
+	if !strings.Contains(html, `<span class=hl-k>var</span> y = <span class=hl-n>2</span>`) {
+		t.Errorf("added line not highlighted as expected:\n%s", html)
+	}
+	// The deleted line keeps its own old value on the del side.
+	if !strings.Contains(html, `<span class=hl-k>var</span> x = <span class=hl-n>1</span>`) {
+		t.Errorf("deleted line not highlighted as expected:\n%s", html)
+	}
+}
+
 func TestCommentRowBadgeLink(t *testing.T) {
 	c := &comment{
 		badge: &badge{kind: "outdated", origPath: "a.go", origLine: 10,

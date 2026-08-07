@@ -33,10 +33,14 @@ func commitLink(host, repo, sha string, n int) string {
 
 const cssText = `
 :root{--bg:#fff;--fg:#1f2328;--mut:#59636e;--bd:#d1d9e0;--sub:#f6f8fa;
---add:#e6ffec;--addb:#aceebb;--del:#ffebe9;--delb:#ffcecb;--acc:#0969da}
+--add:#e6ffec;--addb:#aceebb;--del:#ffebe9;--delb:#ffcecb;--acc:#0969da;
+--sc:#6e7781;--sk:#cf222e;--ss:#0a3069;--sn:#0550ae;--sf:#8250df;--stag:#116329}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;
 --bd:#3d444d;--sub:#151b23;--add:#12261e;--addb:#2ea04326;--del:#25171c;
---delb:#f8514926;--acc:#4493f8}}
+--delb:#f8514926;--acc:#4493f8;
+--sc:#8b949e;--sk:#ff7b72;--ss:#a5d6ff;--sn:#79c0ff;--sf:#d2a8ff;--stag:#7ee787}}
+.hl-c{color:var(--sc)}.hl-k{color:var(--sk)}.hl-s{color:var(--ss)}
+.hl-n{color:var(--sn)}.hl-fn{color:var(--sf)}.hl-tag{color:var(--stag)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);
 font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -238,7 +242,25 @@ func renderPage(ctx *viewContext, token string) string {
 		if left == "" {
 			left = f.Path
 		}
+		lexer := lexerFor(f.Path)
 		for _, h := range f.Hunks {
+			// Highlight each side of the hunk as one unit so multi-line
+			// constructs (block comments, strings) color correctly. Context
+			// lines belong to both sides; added lines only to the new side,
+			// deleted lines only to the old side.
+			var newSrc, oldSrc []string
+			for _, l := range h.Lines {
+				if l.Kind != "del" {
+					newSrc = append(newSrc, l.Text)
+				}
+				if l.Kind != "add" {
+					oldSrc = append(oldSrc, l.Text)
+				}
+			}
+			newHL := highlightLines(strings.Join(newSrc, "\n"), lexer, len(newSrc))
+			oldHL := highlightLines(strings.Join(oldSrc, "\n"), lexer, len(oldSrc))
+			ni, oi := 0, 0
+
 			fmt.Fprintf(&b, "<table><tr class=hh><td class=n></td><td class=n></td>"+
 				"<td class=c>%s</td></tr>", esc(h.Header))
 			for _, l := range h.Lines {
@@ -256,10 +278,23 @@ func renderPage(ctx *viewContext, token string) string {
 				if l.New != 0 {
 					newNo = strconv.Itoa(l.New)
 				}
+				var code string
+				switch l.Kind {
+				case "del":
+					code = oldHL[oi]
+					oi++
+				case "add":
+					code = newHL[ni]
+					ni++
+				default:
+					code = newHL[ni]
+					ni++
+					oi++
+				}
 				fmt.Fprintf(&b, "<tr class='%s'%s>"+
 					"<td class=n>%s</td><td class=n>%s</td>"+
 					"<td class=c>%s</td></tr>",
-					cls, clickable, oldNo, newNo, esc(l.Text))
+					cls, clickable, oldNo, newNo, code)
 				here := append([]*comment{}, byNew[rowKey{f.Path, l.New}]...)
 				if l.Kind == "del" {
 					here = append(here, byOld[rowKey{left, l.Old}]...)

@@ -2,13 +2,17 @@ module github.com/wschurman/gh-pr-since
 
 go 1.26.5
 
-require github.com/cli/go-gh/v2 v2.13.0
+require (
+	github.com/alecthomas/chroma/v2 v2.27.0
+	github.com/cli/go-gh/v2 v2.13.0
+)
 
 require (
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
 	github.com/cli/browser v1.3.0 // indirect
 	github.com/cli/safeexec v1.0.0 // indirect
 	github.com/cli/shurcooL-graphql v0.0.4 // indirect
+	github.com/dlclark/regexp2/v2 v2.2.1 // indirect
 	github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510 // indirect
 	github.com/henvic/httpretty v0.0.6 // indirect
 	github.com/kr/pretty v0.3.1 // indirect
