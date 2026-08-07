@@ -61,7 +61,7 @@ func TestNormalizeCancelsBaseChurn(t *testing.T) {
 		t.Fatalf("unexpected conflicts: %v", conflicts)
 	}
 
-	diff, err := incrementalDiff(tree, headNow, nil)
+	diff, err := incrementalDiff(tree, headNow, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestNormalizeNoChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	diff, err := incrementalDiff(tree, headNow, nil)
+	diff, err := incrementalDiff(tree, headNow, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

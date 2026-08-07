@@ -4,10 +4,20 @@ import (
 	"bytes"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strings"
 )
 
 const refNS = "refs/pr-since"
+
+var shaRE = regexp.MustCompile(`^[0-9a-fA-F]{7,64}$`)
+
+// validSHA reports whether s is a plausible git object name. Values that reach
+// git as bare arguments (commit SHAs from the GitHub API, --since input) are
+// checked against this so a leading "-" cannot turn into a git option.
+func validSHA(s string) bool {
+	return shaRE.MatchString(s)
+}
 
 // gitRaw runs git and captures output without failing on non-zero exit.
 func gitRaw(args ...string) (stdout, stderr string, code int) {
@@ -66,10 +76,16 @@ func normalize(headT, baseT, baseNow string) (string, []string, error) {
 	return tree, conflicts, nil
 }
 
-func incrementalDiff(tree, headNow string, excludes []string) (string, error) {
+// incrementalDiff diffs tree against headNow. globExcludes are treated as git
+// glob pathspecs; litExcludes are attacker-controlled exact paths, so they use
+// literal magic and cannot smuggle pathspec magic of their own.
+func incrementalDiff(tree, headNow string, globExcludes, litExcludes []string) (string, error) {
 	args := []string{"diff", "--find-renames", tree, headNow, "--"}
-	for _, p := range excludes {
+	for _, p := range globExcludes {
 		args = append(args, ":(exclude)"+p)
+	}
+	for _, p := range litExcludes {
+		args = append(args, ":(exclude,literal)"+p)
 	}
 	return git(args...)
 }
@@ -97,8 +113,10 @@ func fetchShas(remote string, pr int, shas []string) error {
 	if missing {
 		gitRaw("fetch", "--quiet", remote, fmt.Sprintf("refs/pull/%d/head", pr))
 		for _, s := range shas {
-			if !haveObject(s) {
-				gitRaw("fetch", "--quiet", remote, s)
+			if !haveObject(s) && validSHA(s) {
+				// --end-of-options keeps a SHA that begins with "-" from being
+				// parsed as a git option.
+				gitRaw("fetch", "--quiet", remote, "--end-of-options", s)
 			}
 		}
 	}

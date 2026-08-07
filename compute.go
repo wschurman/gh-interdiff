@@ -40,6 +40,9 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 	}
 	headNow := pr.Head.SHA
 	target := pr.Base.Ref
+	if !validSHA(headNow) {
+		return nil, fmt.Errorf("unexpected head SHA %q from the API", headNow)
+	}
 
 	headT := opts.since
 	if headT == "" {
@@ -52,12 +55,20 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 		return nil, fmt.Errorf("no submitted review by %s on %s#%d; pass --since <sha>",
 			opts.reviewer, repo, opts.pr)
 	}
+	if !validSHA(headT) {
+		return nil, fmt.Errorf("invalid review-time SHA %q", headT)
+	}
 
 	if err := fetchShas(opts.remote, opts.pr, []string{headT, headNow}); err != nil {
 		return nil, err
 	}
-	gitRaw("fetch", "--quiet", opts.remote, target)
+	// --end-of-options guards against a base ref name that begins with "-".
+	gitRaw("fetch", "--quiet", opts.remote, "--end-of-options", target)
 	tref := opts.remote + "/" + target
+	if !haveObject(tref) {
+		return nil, fmt.Errorf("could not resolve %s; fetching %q from %q failed",
+			tref, target, opts.remote)
+	}
 	if !haveObject(headT) {
 		return nil, fmt.Errorf("%s unavailable; likely orphaned by a force-push. "+
 			"Pass --since with a commit that still exists.", short(headT, 12))
@@ -84,14 +95,16 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 		}
 	}
 
-	text, err := incrementalDiff(tree, headNow, append(excludes, real...))
+	// real holds attacker-controlled file paths, so it goes through the
+	// literal-pathspec channel.
+	text, err := incrementalDiff(tree, headNow, excludes, real)
 	if err != nil {
 		return nil, err
 	}
 	// Conflicted files cannot be normalized; show them against the full PR
 	// diff instead.
 	for _, c := range real {
-		d, err := git("diff", "--find-renames", baseNow, headNow, "--", c)
+		d, err := git("diff", "--find-renames", baseNow, headNow, "--", ":(literal)"+c)
 		if err != nil {
 			return nil, err
 		}

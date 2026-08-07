@@ -96,7 +96,8 @@ function openBox(tr,path,line){
   ok.onclick=function(){
     if(!ta.value.trim())return;
     ok.disabled=true;ok.textContent='Posting...';
-    fetch('/comment',{method:'POST',headers:{'Content-Type':'application/json'},
+    fetch('/comment?t='+encodeURIComponent(PRS_TOKEN),{method:'POST',
+      headers:{'Content-Type':'application/json','X-PR-Since-Token':PRS_TOKEN},
       body:JSON.stringify({path:path,line:line,body:ta.value})})
     .then(function(x){return x.json()})
     .then(function(j){
@@ -142,7 +143,7 @@ func commentRow(c *comment) string {
 		cls, esc(c.User.Login), tag, esc(c.Body))
 }
 
-func renderPage(ctx *viewContext) string {
+func renderPage(ctx *viewContext, token string) string {
 	byNew := map[rowKey][]*comment{}
 	byOld := map[rowKey][]*comment{}
 	for _, c := range ctx.Live {
@@ -267,6 +268,9 @@ func renderPage(ctx *viewContext) string {
 		b.WriteString("</div>")
 	}
 
-	fmt.Fprintf(&b, "</main></div><script>%s</script>", jsText)
+	// token is a server-generated hex string, so it is a safe JS string
+	// literal on its own.
+	fmt.Fprintf(&b, "</main></div><script>var PRS_TOKEN=%q;\n%s</script>",
+		token, jsText)
 	return b.String()
 }
