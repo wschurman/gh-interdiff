@@ -77,9 +77,12 @@ header h1 a:hover{text-decoration:underline}
 .meta a:hover,.cm a:hover{text-decoration:underline}
 .warn{background:var(--del);border:1px solid var(--delb);border-radius:6px;
 padding:8px 12px;margin:10px 0;font-size:13px}
-.wrap{display:flex;align-items:flex-start;gap:20px;padding:20px}
-nav{position:sticky;top:88px;flex:0 0 260px;font-size:13px;
-max-height:calc(100vh - 108px);overflow:auto}
+.wrap{display:flex;align-items:flex-start;gap:12px;padding:20px}
+nav{position:sticky;top:88px;flex:0 0 auto;width:260px;min-width:160px;
+max-width:70vw;font-size:13px;max-height:calc(100vh - 108px);overflow:auto}
+.divider{flex:0 0 5px;align-self:stretch;cursor:col-resize;border-radius:3px;
+background:transparent}
+.divider:hover,.divider.drag{background:var(--acc)}
 .filter{width:100%;padding:5px 10px;margin-bottom:8px;border:1px solid var(--bd);
 border-radius:6px;background:var(--bg);color:var(--fg);font:13px inherit}
 .tree{line-height:1.9}
@@ -201,6 +204,27 @@ function filterTree(q){
 }
 var flt=document.getElementById('filter');
 if(flt)flt.addEventListener('input',function(){filterTree(this.value);});
+(function(){
+  var nav=document.querySelector('nav'),dv=document.getElementById('divider');
+  if(!nav||!dv)return;
+  try{var w=localStorage.getItem('prs-navw');if(w)nav.style.width=w+'px';}catch(e){}
+  var sx,sw,drag=false;
+  dv.addEventListener('mousedown',function(e){
+    drag=true;sx=e.clientX;sw=nav.offsetWidth;dv.classList.add('drag');
+    document.body.style.userSelect='none';e.preventDefault();
+  });
+  window.addEventListener('mousemove',function(e){
+    if(!drag)return;
+    var w=sw+(e.clientX-sx);
+    w=Math.max(160,Math.min(w,Math.round(window.innerWidth*0.7)));
+    nav.style.width=w+'px';
+  });
+  window.addEventListener('mouseup',function(){
+    if(!drag)return;drag=false;dv.classList.remove('drag');
+    document.body.style.userSelect='';
+    try{localStorage.setItem('prs-navw',String(nav.offsetWidth));}catch(e){}
+  });
+})();
 `
 
 // commentRow renders one comment as a table row. Outdated ones are visually
@@ -272,7 +296,7 @@ func renderPage(ctx *viewContext, token string) string {
 		renderTree(&b, tree, 0)
 		b.WriteString("</div>")
 	}
-	b.WriteString("</nav><main>")
+	b.WriteString("</nav><div class=divider id=divider></div><main>")
 
 	if len(ctx.Files) == 0 {
 		fmt.Fprintf(&b, "<div class=empty><b>No substantive changes since your "+
