@@ -64,21 +64,26 @@ func TestTreeCommentBadge(t *testing.T) {
 	}
 }
 
-func TestFileCommentCounts(t *testing.T) {
+func TestThreadCounts(t *testing.T) {
 	files := []*fileDiff{
 		{Path: "a.go"},
 		{Path: "b.go", OldPath: "b_old.go"},
 	}
-	live := []*comment{
-		{placeSide: "new", placePath: "a.go"},
-		{placeSide: "new", placePath: "a.go"},
-		{placeSide: "old", placePath: "b_old.go"}, // deleted-side comment on b
+	th := func(path string, n int) *thread {
+		cs := make([]*comment, n)
+		for i := range cs {
+			cs[i] = &comment{Path: path}
+		}
+		return &thread{root: cs[0], comments: cs}
 	}
-	counts := fileCommentCounts(files, live)
+	// A thread on a.go with 2 comments, a single-comment thread whose root
+	// path is b's old name, and a thread on a file not in the diff.
+	threads := []*thread{th("a.go", 2), th("b_old.go", 1), th("gone.go", 5)}
+	counts := threadCounts(files, threads)
 	if counts[0] != 2 {
 		t.Errorf("a.go count = %d, want 2", counts[0])
 	}
 	if counts[1] != 1 {
-		t.Errorf("b.go count = %d, want 1 (old-side match)", counts[1])
+		t.Errorf("b.go count = %d, want 1 (matched via old path)", counts[1])
 	}
 }

@@ -87,9 +87,14 @@ func cmdServe(opts *options, gh *ghClient) error {
 
 	url := fmt.Sprintf("http://%s/?t=%s", host, tok)
 
+	fileThreadN := 0
+	for _, ts := range ctx.FileThreads {
+		fileThreadN += len(ts)
+	}
 	fmt.Printf("%s#%d  %s\n", ctx.Repo, ctx.PR, ctx.Title)
-	fmt.Printf("%d file(s) changed since %s; %d comment(s) inline, %d in margin\n",
-		len(ctx.Files), short(ctx.HeadT, 12), len(ctx.Live), len(ctx.Margin))
+	fmt.Printf("%d file(s) changed since %s; %d thread(s) inline, %d above files, %d in margin\n",
+		len(ctx.Files), short(ctx.HeadT, 12),
+		len(ctx.InlineThreads), fileThreadN, len(ctx.MarginThreads))
 	fmt.Printf("serving %s   (ctrl-c to stop)\n", url)
 
 	if !opts.noOpen {

@@ -235,8 +235,11 @@ func TestMatches(t *testing.T) {
 	}
 }
 
-func TestSplitPlaceable(t *testing.T) {
-	one := 1
+func threadOfOne(c *comment) *thread { return &thread{root: c, comments: []*comment{c}} }
+
+func TestSplitThreads(t *testing.T) {
+	two := 2
+	off := 99
 	files := []*fileDiff{{
 		Path:   "a.txt",
 		Status: "modified",
@@ -249,19 +252,44 @@ func TestSplitPlaceable(t *testing.T) {
 			},
 		}},
 	}}
-	onNew := &comment{Path: "a.txt", Line: &one,
-		placeSide: "new", placePath: "a.txt", placeLine: 2}
-	onOld := &comment{Path: "a.txt", Line: &one,
-		placeSide: "old", placePath: "a.txt", placeLine: 2}
-	unplaced := &comment{Path: "a.txt", Line: &one}
-	offHunk := &comment{Path: "a.txt", Line: &one,
-		placeSide: "new", placePath: "a.txt", placeLine: 99}
+	inNew := threadOfOne(&comment{Path: "a.txt", Line: &two,
+		placeSide: "new", placePath: "a.txt", placeLine: 2})
+	inOld := threadOfOne(&comment{Path: "a.txt", Line: &two,
+		placeSide: "old", placePath: "a.txt", placeLine: 2})
+	// Unplaceable, but its file is in the diff -> goes above the file.
+	fileLevel := threadOfOne(&comment{Path: "a.txt", Line: &off})
+	// Its file is not in the diff at all -> global margin.
+	orphan := threadOfOne(&comment{Path: "other.txt", Line: &two})
 
-	live, margin := splitPlaceable(files, []*comment{onNew, onOld, unplaced, offHunk})
-	if len(live) != 2 || len(margin) != 2 {
-		t.Fatalf("got %d live / %d margin, want 2 / 2", len(live), len(margin))
+	inline, byFile, margin := splitThreads(files,
+		[]*thread{inNew, inOld, fileLevel, orphan})
+
+	if len(inline) != 2 || inline[0] != inNew || inline[1] != inOld {
+		t.Errorf("inline = %d threads, want the two placeable ones", len(inline))
 	}
-	if live[0] != onNew || live[1] != onOld {
-		t.Error("wrong comments kept live")
+	if len(byFile[0]) != 1 || byFile[0][0] != fileLevel {
+		t.Errorf("file-level thread not routed above its file: %+v", byFile)
+	}
+	if len(margin) != 1 || margin[0] != orphan {
+		t.Errorf("orphan thread not routed to margin: %d", len(margin))
+	}
+}
+
+func TestBuildThreads(t *testing.T) {
+	cs := []*comment{
+		{ID: 1, Body: "root A"},
+		{ID: 2, Body: "root B"},
+		{ID: 3, InReplyTo: 1, Body: "reply to A"},
+		{ID: 4, InReplyTo: 1, Body: "second reply to A"},
+	}
+	ts := buildThreads(cs)
+	if len(ts) != 2 {
+		t.Fatalf("got %d threads, want 2", len(ts))
+	}
+	if ts[0].root.ID != 1 || len(ts[0].comments) != 3 {
+		t.Errorf("thread A should have root 1 and 3 comments: %+v", ts[0])
+	}
+	if ts[1].root.ID != 2 || len(ts[1].comments) != 1 {
+		t.Errorf("thread B should have root 2 and 1 comment: %+v", ts[1])
 	}
 }

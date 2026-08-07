@@ -97,29 +97,3 @@ func pathOf(f *fileDiff) string {
 	}
 	return f.Path
 }
-
-// fileCommentCounts returns, per file index, how many live comments are
-// anchored to that file, mirroring how renderPage places them.
-func fileCommentCounts(files []*fileDiff, live []*comment) []int {
-	byNew := map[string]int{}
-	byLeft := map[string]int{}
-	for i, f := range files {
-		byNew[f.Path] = i
-		left := f.OldPath
-		if left == "" {
-			left = f.Path
-		}
-		byLeft[left] = i
-	}
-	counts := make([]int, len(files))
-	for _, c := range live {
-		if c.placeSide == "old" {
-			if i, ok := byLeft[c.placePath]; ok {
-				counts[i]++
-			}
-		} else if i, ok := byNew[c.placePath]; ok {
-			counts[i]++
-		}
-	}
-	return counts
-}

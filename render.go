@@ -5,6 +5,7 @@ import (
 	"html"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // EVERY interpolation below goes through esc(). Diff content and comment
@@ -146,6 +147,21 @@ border:1px solid var(--bd);background:var(--bg);color:var(--fg)}
 button.p{background:var(--acc);color:#fff;border-color:transparent}
 .margin{border:1px solid var(--bd);border-radius:6px;padding:12px 16px;
 margin-bottom:16px;background:var(--sub)}
+.fthreads{padding:12px;background:var(--sub);border-bottom:1px solid var(--bd);
+display:flex;flex-direction:column;gap:10px}
+.thread{border:1px solid var(--bd);border-radius:6px;background:var(--bg);
+overflow:hidden}
+.thread.out{border-color:var(--delb)}
+.thead{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 12px;
+background:var(--sub);border-bottom:1px solid var(--bd);font-size:12px}
+.tlabel{font-weight:600}
+.tbody{padding:2px 0}
+.tbody .who,.margin .who{padding:8px 12px 0}
+.tbody .body,.margin .body{padding:0 12px 8px;white-space:pre-wrap;
+font-size:13px;margin-top:2px}
+.tbody .who:not(:first-child){border-top:1px solid var(--bd);margin-top:4px;
+padding-top:8px}
+.margin .thread{margin-top:8px}
 .empty{padding:40px;text-align:center;color:var(--mut)}
 `
 
@@ -227,38 +243,112 @@ if(flt)flt.addEventListener('input',function(){filterTree(this.value);});
 })();
 `
 
-// commentRow renders one comment as a table row. Outdated ones are visually
-// distinct.
-func commentRow(c *comment, host, repo string) string {
-	cls, tag := "cm", ""
-	if c.badge != nil {
-		link := commitLink(host, repo, c.badge.commitID, 7)
-		if c.badge.kind == "outdated" {
-			cls = "cm out"
-			tag = fmt.Sprintf(" <span class=pill>outdated</span>"+
-				" <span class=st>&middot; was %s:%d @ %s</span>",
-				esc(c.badge.origPath), c.badge.origLine, link)
-		} else {
-			tag = fmt.Sprintf(" <span class=st>&middot; relocated from "+
-				"%s:%d @ %s</span>",
-				esc(c.badge.origPath), c.badge.origLine, link)
-		}
+// threadTag returns the badge/provenance suffix for a thread's root, and
+// whether the thread is outdated.
+func threadTag(root *comment, host, repo string) (outdated bool, tag string) {
+	if root.badge == nil {
+		return false, ""
 	}
-	return fmt.Sprintf("<tr><td colspan=3 class='%s'>"+
-		"<div class=who>%s%s</div>"+
-		"<div class=body>%s</div></td></tr>",
-		cls, esc(c.User.Login), tag, esc(c.Body))
+	link := commitLink(host, repo, root.badge.commitID, 7)
+	if root.badge.kind == "outdated" {
+		return true, fmt.Sprintf(" <span class=pill>outdated</span>"+
+			" <span class=st>&middot; was %s:%d @ %s</span>",
+			esc(root.badge.origPath), root.badge.origLine, link)
+	}
+	return false, fmt.Sprintf(" <span class=st>&middot; relocated from "+
+		"%s:%d @ %s</span>", esc(root.badge.origPath), root.badge.origLine, link)
+}
+
+// commentBlocks renders each comment's author, time, and body. firstSuffix is
+// appended to the first comment's author line (used to attach the inline
+// badge).
+func commentBlocks(t *thread, firstSuffix string) string {
+	var s strings.Builder
+	for i, c := range t.comments {
+		who := esc(c.User.Login)
+		if i == 0 {
+			who += firstSuffix
+		}
+		if when := humanizeTime(c.CreatedAt); when != "" {
+			who += fmt.Sprintf(" <span class=st>&middot; %s</span>", esc(when))
+		}
+		fmt.Fprintf(&s, "<div class=who>%s</div><div class=body>%s</div>",
+			who, esc(c.Body))
+	}
+	return s.String()
+}
+
+// threadRow renders an inline thread as one diff table row.
+func threadRow(t *thread, host, repo string) string {
+	outdated, tag := threadTag(t.root, host, repo)
+	cls := "cm"
+	if outdated {
+		cls = "cm out"
+	}
+	return fmt.Sprintf("<tr><td colspan=3 class='%s'>%s</td></tr>",
+		cls, commentBlocks(t, tag))
+}
+
+// threadBox renders a thread as a standalone card, used above a file's code
+// (Graphite-style) and in the margin. showPath prefixes the file name, which
+// the margin needs since the box is not under a file heading.
+func threadBox(t *thread, host, repo string, showPath bool) string {
+	root := t.root
+	outdated, tag := threadTag(root, host, repo)
+	loc := "the file"
+	if root.Line != nil {
+		loc = fmt.Sprintf("line %d", *root.Line)
+	}
+	path := ""
+	if showPath {
+		path = fmt.Sprintf("<code>%s</code> &middot; ", esc(root.Path))
+	}
+	cls := "thread"
+	if outdated {
+		cls = "thread out"
+	}
+	return fmt.Sprintf("<div class='%s'><div class=thead>%s"+
+		"<span class=tlabel>Thread on %s</span>%s</div>"+
+		"<div class=tbody>%s</div></div>",
+		cls, path, esc(loc), tag, commentBlocks(t, ""))
+}
+
+// humanizeTime turns an RFC3339 timestamp into a short relative label. It
+// returns "" when the input is empty or unparseable.
+func humanizeTime(iso string) string {
+	if iso == "" {
+		return ""
+	}
+	ts, err := time.Parse(time.RFC3339, iso)
+	if err != nil {
+		return ""
+	}
+	d := time.Since(ts)
+	switch {
+	case d < 0:
+		return "just now"
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	case d < 30*24*time.Hour:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	default:
+		return ts.Format("Jan 2, 2006")
+	}
 }
 
 func renderPage(ctx *viewContext, token string) string {
-	byNew := map[rowKey][]*comment{}
-	byOld := map[rowKey][]*comment{}
-	for _, c := range ctx.Live {
-		key := rowKey{c.placePath, c.placeLine}
-		if c.placeSide == "old" {
-			byOld[key] = append(byOld[key], c)
+	byNew := map[rowKey][]*thread{}
+	byOld := map[rowKey][]*thread{}
+	for _, t := range ctx.InlineThreads {
+		key := rootKey(t)
+		if t.root.placeSide == "old" {
+			byOld[key] = append(byOld[key], t)
 		} else {
-			byNew[key] = append(byNew[key], c)
+			byNew[key] = append(byNew[key], t)
 		}
 	}
 
@@ -288,8 +378,7 @@ func renderPage(ctx *viewContext, token string) string {
 	}
 	b.WriteString("</header><div class=wrap><nav>")
 	if len(ctx.Files) > 0 {
-		counts := fileCommentCounts(ctx.Files, ctx.Live)
-		tree := buildFileTree(ctx.Files, counts)
+		tree := buildFileTree(ctx.Files, ctx.Counts)
 		b.WriteString("<input class=filter id=filter type=text " +
 			"placeholder=\"Filter files...\" autocomplete=off spellcheck=false>")
 		b.WriteString("<div class=tree>")
@@ -326,6 +415,15 @@ func renderPage(ctx *viewContext, token string) string {
 			i, i, label, f.Status, adds, dels, i)
 		if f.Binary {
 			b.WriteString("<div class=box>Binary file not shown.</div>")
+		}
+		// Threads whose file is shown but whose line is not in a rendered hunk
+		// sit above the code, the way Graphite shows stale threads.
+		if ths := ctx.FileThreads[i]; len(ths) > 0 {
+			b.WriteString("<div class=fthreads>")
+			for _, t := range ths {
+				b.WriteString(threadBox(t, ctx.Host, ctx.Repo, false))
+			}
+			b.WriteString("</div>")
 		}
 		left := f.OldPath
 		if left == "" {
@@ -384,12 +482,12 @@ func renderPage(ctx *viewContext, token string) string {
 					"<td class=n>%s</td><td class=n>%s</td>"+
 					"<td class=c>%s</td></tr>",
 					cls, clickable, oldNo, newNo, code)
-				here := append([]*comment{}, byNew[rowKey{f.Path, l.New}]...)
+				here := append([]*thread{}, byNew[rowKey{f.Path, l.New}]...)
 				if l.Kind == "del" {
 					here = append(here, byOld[rowKey{left, l.Old}]...)
 				}
-				for _, c := range here {
-					b.WriteString(commentRow(c, ctx.Host, ctx.Repo))
+				for _, t := range here {
+					b.WriteString(threadRow(t, ctx.Host, ctx.Repo))
 				}
 			}
 			b.WriteString("</table>")
@@ -397,22 +495,12 @@ func renderPage(ctx *viewContext, token string) string {
 		b.WriteString("</div></div>")
 	}
 
-	if len(ctx.Margin) > 0 {
-		fmt.Fprintf(&b, "<div class=margin><b>%d comment(s) "+
-			"not placeable in this view</b> "+
-			"<span class=meta>(outdated, left-side, or anchored to an "+
-			"older commit)</span>", len(ctx.Margin))
-		for _, c := range ctx.Margin {
-			first := ""
-			if lines := strings.SplitN(c.Body, "\n", 2); len(lines) > 0 {
-				first = strings.TrimSuffix(lines[0], "\r")
-			}
-			if r := []rune(first); len(r) > 160 {
-				first = string(r[:160])
-			}
-			fmt.Fprintf(&b, "<div style='margin-top:8px'><code>%s</code> "+
-				"&mdash; <b>%s</b>: %s</div>",
-				esc(c.Path), esc(c.User.Login), esc(first))
+	if len(ctx.MarginThreads) > 0 {
+		fmt.Fprintf(&b, "<div class=margin><b>%d thread(s) on files not in "+
+			"this view</b> <span class=meta>(the commented file has no changes "+
+			"since your last review)</span>", len(ctx.MarginThreads))
+		for _, t := range ctx.MarginThreads {
+			b.WriteString(threadBox(t, ctx.Host, ctx.Repo, true))
 		}
 		b.WriteString("</div>")
 	}

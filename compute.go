@@ -16,20 +16,22 @@ var defaultExcludes = []string{
 }
 
 type viewContext struct {
-	Repo       string
-	Host       string
-	PR         int
-	Title      string
-	HeadT      string
-	HeadNow    string
-	BaseT      string
-	BaseNow    string
-	Conflicts  []string
-	DiffText   string
-	Files      []*fileDiff
-	Live       []*comment
-	Margin     []*comment
-	NewCommits string
+	Repo          string
+	Host          string
+	PR            int
+	Title         string
+	HeadT         string
+	HeadNow       string
+	BaseT         string
+	BaseNow       string
+	Conflicts     []string
+	DiffText      string
+	Files         []*fileDiff
+	InlineThreads []*thread
+	FileThreads   map[int][]*thread
+	MarginThreads []*thread
+	Counts        []int
+	NewCommits    string
 }
 
 func compute(opts *options, gh *ghClient) (*viewContext, error) {
@@ -116,11 +118,12 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 	}
 
 	files := parseDiff(text)
-	classified, err := classifyComments(gh, repo, opts.pr, headNow, tree, remote)
+	threads, err := classifyThreads(gh, repo, opts.pr, headNow, tree, remote)
 	if err != nil {
 		return nil, err
 	}
-	live, margin := splitPlaceable(files, classified)
+	inline, byFile, margin := splitThreads(files, threads)
+	counts := threadCounts(files, threads)
 
 	nc, err := git("rev-list", "--count", baseT+".."+baseNow)
 	if err != nil {
@@ -133,7 +136,8 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 		HeadT: headT, HeadNow: headNow,
 		BaseT: baseT, BaseNow: baseNow,
 		Conflicts: real, DiffText: text, Files: files,
-		Live: live, Margin: margin,
+		InlineThreads: inline, FileThreads: byFile, MarginThreads: margin,
+		Counts:     counts,
 		NewCommits: strings.TrimSpace(nc),
 	}, nil
 }

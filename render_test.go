@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRenderLinks(t *testing.T) {
@@ -60,17 +61,65 @@ func TestRenderHighlightsCode(t *testing.T) {
 	}
 }
 
-func TestCommentRowBadgeLink(t *testing.T) {
+func TestThreadRowBadgeLink(t *testing.T) {
 	c := &comment{
 		badge: &badge{kind: "outdated", origPath: "a.go", origLine: 10,
 			commitID: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"},
 	}
 	c.User.Login = "octocat"
-	row := commentRow(c, "github.com", "acme/widgets")
+	row := threadRow(&thread{root: c, comments: []*comment{c}}, "github.com", "acme/widgets")
 	if !strings.Contains(row, `href="https://github.com/acme/widgets/commit/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"`) {
 		t.Errorf("badge commit should link:\n%s", row)
 	}
 	if !strings.Contains(row, ">eeeeeee</a>") {
 		t.Errorf("badge link text should be the short sha:\n%s", row)
+	}
+	if !strings.Contains(row, "cm out") {
+		t.Errorf("outdated thread row should carry the out class:\n%s", row)
+	}
+}
+
+func TestHumanizeTime(t *testing.T) {
+	if humanizeTime("") != "" || humanizeTime("not-a-date") != "" {
+		t.Error("empty/invalid input should yield empty string")
+	}
+	now := time.Now()
+	cases := map[string]string{
+		now.Add(-30 * time.Second).Format(time.RFC3339):   "just now",
+		now.Add(-5 * time.Minute).Format(time.RFC3339):    "5m ago",
+		now.Add(-3 * time.Hour).Format(time.RFC3339):      "3h ago",
+		now.Add(-2 * 24 * time.Hour).Format(time.RFC3339): "2d ago",
+	}
+	for in, want := range cases {
+		if got := humanizeTime(in); got != want {
+			t.Errorf("humanizeTime(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// Old timestamps fall back to an absolute date.
+	old := "2020-01-15T10:00:00Z"
+	if got := humanizeTime(old); got != "Jan 15, 2020" {
+		t.Errorf("old date = %q, want Jan 15, 2020", got)
+	}
+}
+
+func TestThreadBoxAboveFile(t *testing.T) {
+	line := 28
+	root := &comment{Path: "x.ts", Line: &line, Body: "why re-export?"}
+	root.User.Login = "will"
+	reply := &comment{Path: "x.ts", InReplyTo: 1, Body: "leftover artifact"}
+	reply.User.Login = "byron"
+	box := threadBox(&thread{root: root, comments: []*comment{root, reply}},
+		"github.com", "o/r", true)
+	if !strings.Contains(box, "Thread on line 28") {
+		t.Errorf("box should name the line:\n%s", box)
+	}
+	if !strings.Contains(box, "why re-export?") || !strings.Contains(box, "leftover artifact") {
+		t.Errorf("box should include every comment in the thread:\n%s", box)
+	}
+	if !strings.Contains(box, "will") || !strings.Contains(box, "byron") {
+		t.Errorf("box should include both authors:\n%s", box)
+	}
+	if !strings.Contains(box, "<code>x.ts</code>") {
+		t.Errorf("box with showPath should include the file path:\n%s", box)
 	}
 }

@@ -106,8 +106,14 @@ to. It maps each comment exactly, never by guesswork:
   on that line. A moved line gets a "relocated" note.
 - If the line was changed or deleted during the review period, the comment
   appears on the old (red) line with an "outdated" badge.
-- If neither mapping is exact, the comment goes to a margin list instead of a
-  wrong line.
+- If neither mapping is exact but the file is still in the diff, the comment
+  thread appears in a box above that file's code, the way Graphite shows stale
+  threads.
+- If the file has no changes since your last review, the thread goes to a
+  margin list at the bottom.
+
+Replies are grouped with their root comment, so each box or inline row shows
+the whole thread in order.
 
 You can also write a new comment. Click a line on the right side, type, and
 submit. The tool posts it to the PR as you.
