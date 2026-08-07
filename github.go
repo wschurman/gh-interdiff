@@ -1,0 +1,146 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/cli/go-gh/v2/pkg/api"
+	"github.com/cli/go-gh/v2/pkg/repository"
+)
+
+type ghClient struct {
+	rest  *api.RESTClient
+	login string
+}
+
+func newGHClient() (*ghClient, error) {
+	rest, err := api.DefaultRESTClient()
+	if err != nil {
+		return nil, err
+	}
+	return &ghClient{rest: rest}, nil
+}
+
+func (g *ghClient) currentLogin() (string, error) {
+	if g.login != "" {
+		return g.login, nil
+	}
+	var u struct {
+		Login string `json:"login"`
+	}
+	if err := g.rest.Get("user", &u); err != nil {
+		return "", err
+	}
+	g.login = u.Login
+	return g.login, nil
+}
+
+func resolveRepo(explicit string) (string, error) {
+	if explicit != "" {
+		return explicit, nil
+	}
+	r, err := repository.Current()
+	if err != nil {
+		return "", err
+	}
+	return r.Owner + "/" + r.Name, nil
+}
+
+func paginate[T any](g *ghClient, path string) ([]T, error) {
+	var all []T
+	for page := 1; ; page++ {
+		sep := "?"
+		if strings.Contains(path, "?") {
+			sep = "&"
+		}
+		var batch []T
+		url := fmt.Sprintf("%s%sper_page=100&page=%d", path, sep, page)
+		if err := g.rest.Get(url, &batch); err != nil {
+			return nil, err
+		}
+		all = append(all, batch...)
+		if len(batch) < 100 {
+			return all, nil
+		}
+	}
+}
+
+type prInfo struct {
+	Title string `json:"title"`
+	Head  struct {
+		SHA string `json:"sha"`
+	} `json:"head"`
+	Base struct {
+		Ref string `json:"ref"`
+	} `json:"base"`
+}
+
+func fetchPR(g *ghClient, repo string, pr int) (*prInfo, error) {
+	var info prInfo
+	err := g.rest.Get(fmt.Sprintf("repos/%s/pulls/%d", repo, pr), &info)
+	if err != nil {
+		return nil, err
+	}
+	return &info, nil
+}
+
+type review struct {
+	CommitID    string `json:"commit_id"`
+	State       string `json:"state"`
+	SubmittedAt string `json:"submitted_at"`
+	User        struct {
+		Login string `json:"login"`
+	} `json:"user"`
+}
+
+// lastReviewedHead returns the PR head SHA at the reviewer's most recent
+// submitted review, or "" when the reviewer has not reviewed the PR.
+func lastReviewedHead(g *ghClient, repo string, pr int, reviewer string) (string, error) {
+	reviews, err := paginate[review](g, fmt.Sprintf("repos/%s/pulls/%d/reviews", repo, pr))
+	if err != nil {
+		return "", err
+	}
+	login := reviewer
+	if reviewer == "@me" {
+		login, err = g.currentLogin()
+		if err != nil {
+			return "", err
+		}
+	}
+	var mine []review
+	for _, r := range reviews {
+		if r.CommitID != "" && r.User.Login == login && r.State != "PENDING" {
+			mine = append(mine, r)
+		}
+	}
+	if len(mine) == 0 {
+		return "", nil
+	}
+	sort.SliceStable(mine, func(i, j int) bool {
+		return mine[i].SubmittedAt < mine[j].SubmittedAt
+	})
+	return mine[len(mine)-1].CommitID, nil
+}
+
+func fetchComments(g *ghClient, repo string, pr int) ([]*comment, error) {
+	return paginate[*comment](g, fmt.Sprintf("repos/%s/pulls/%d/comments", repo, pr))
+}
+
+func postComment(g *ghClient, repo string, pr int, headNow, path string, line int, body string) error {
+	payload, err := json.Marshal(map[string]any{
+		"body":      body,
+		"commit_id": headNow,
+		"path":      path,
+		"line":      line,
+		"side":      "RIGHT",
+	})
+	if err != nil {
+		return err
+	}
+	out := map[string]any{}
+	return g.rest.Post(fmt.Sprintf("repos/%s/pulls/%d/comments", repo, pr),
+		bytes.NewReader(payload), &out)
+}
