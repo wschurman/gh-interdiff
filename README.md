@@ -92,6 +92,11 @@ and dark palettes, following your system theme. Highlighting runs on the
 server, so the page still loads no external resources. The PR title, the
 `repo#number` reference, and every commit hash link to GitHub.
 
+A sidebar lists the changed files as a collapsible tree, like GitHub. It
+compresses single-child directory chains into one node, marks each file with
+an add/modify/delete/rename icon, and shows a comment count per file. A filter
+box at the top narrows the tree as you type.
+
 ### Inline review comments
 
 The browser view places existing review comments next to the code they refer

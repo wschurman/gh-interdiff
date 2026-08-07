@@ -14,6 +14,27 @@ func esc(s string) string {
 	return html.EscapeString(s)
 }
 
+// Octicons (MIT-licensed, from GitHub's icon set), inlined so the page needs
+// no external resources.
+const folderSVG = `<svg class=ic viewBox="0 0 16 16" width=16 height=16 aria-hidden=true><path fill="currentColor" d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"></path></svg>`
+
+const commentSVG = `<svg class=ic viewBox="0 0 16 16" width=14 height=14 aria-hidden=true><path fill="currentColor" d="M1 2.75C1 1.784 1.784 1 2.75 1h10.5c.966 0 1.75.784 1.75 1.75v7.5A1.75 1.75 0 0 1 13.25 12H9.06l-2.573 2.573A1.458 1.458 0 0 1 4 13.543V12H2.75A1.75 1.75 0 0 1 1 10.25Z"></path></svg>`
+
+// statusIcon renders a small square badge for a file's change kind, colored
+// like GitHub's file tree.
+func statusIcon(status string) string {
+	cls, sym := "si-mod", "±"
+	switch status {
+	case "added":
+		cls, sym = "si-add", "+"
+	case "deleted":
+		cls, sym = "si-del", "−"
+	case "renamed":
+		cls, sym = "si-ren", "→"
+	}
+	return fmt.Sprintf("<span class=\"si %s\">%s</span>", cls, sym)
+}
+
 func prURL(host, repo string, pr int) string {
 	return fmt.Sprintf("https://%s/%s/pull/%d", host, repo, pr)
 }
@@ -34,10 +55,12 @@ func commitLink(host, repo, sha string, n int) string {
 const cssText = `
 :root{--bg:#fff;--fg:#1f2328;--mut:#59636e;--bd:#d1d9e0;--sub:#f6f8fa;
 --add:#e6ffec;--addb:#aceebb;--del:#ffebe9;--delb:#ffcecb;--acc:#0969da;
---sc:#6e7781;--sk:#cf222e;--ss:#0a3069;--sn:#0550ae;--sf:#8250df;--stag:#116329}
+--ok:#1a7f37;--warn:#9a6700;--bad:#cf222e;
+--sc:#6e7781;--sk:#cf222e;--ss:#0a3069;--sn:#0550ae;--sf:#8250df;--stag:#116329;
+--chev:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M12.78 5.22a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.22 6.28a.75.75 0 1 1 1.06-1.06L8 8.94l3.72-3.72a.75.75 0 0 1 1.06 0Z'/></svg>")}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;
 --bd:#3d444d;--sub:#151b23;--add:#12261e;--addb:#2ea04326;--del:#25171c;
---delb:#f8514926;--acc:#4493f8;
+--delb:#f8514926;--acc:#4493f8;--ok:#3fb950;--warn:#d29922;--bad:#f85149;
 --sc:#8b949e;--sk:#ff7b72;--ss:#a5d6ff;--sn:#79c0ff;--sf:#d2a8ff;--stag:#7ee787}}
 .hl-c{color:var(--sc)}.hl-k{color:var(--sk)}.hl-s{color:var(--ss)}
 .hl-n{color:var(--sn)}.hl-fn{color:var(--sf)}.hl-tag{color:var(--stag)}
@@ -55,12 +78,34 @@ header h1 a:hover{text-decoration:underline}
 .warn{background:var(--del);border:1px solid var(--delb);border-radius:6px;
 padding:8px 12px;margin:10px 0;font-size:13px}
 .wrap{display:flex;align-items:flex-start;gap:20px;padding:20px}
-nav{position:sticky;top:88px;flex:0 0 240px;font-size:12px;
-max-height:80vh;overflow:auto}
-nav a{display:block;color:var(--fg);text-decoration:none;padding:3px 6px;
-border-radius:4px;font-family:ui-monospace,monospace;overflow:hidden;
-text-overflow:ellipsis;white-space:nowrap}
-nav a:hover{background:var(--sub)}
+nav{position:sticky;top:88px;flex:0 0 260px;font-size:13px;
+max-height:calc(100vh - 108px);overflow:auto}
+.filter{width:100%;padding:5px 10px;margin-bottom:8px;border:1px solid var(--bd);
+border-radius:6px;background:var(--bg);color:var(--fg);font:13px inherit}
+.tree{line-height:1.9}
+.td>summary{display:flex;align-items:center;gap:6px;cursor:pointer;
+padding:1px 6px 1px 0;border-radius:4px;list-style:none;white-space:nowrap}
+.td>summary::-webkit-details-marker{display:none}
+.td>summary::before{content:"";flex:0 0 auto;width:12px;height:12px;
+margin-right:-2px;background:currentColor;color:var(--mut);
+-webkit-mask:var(--chev) center/12px no-repeat;mask:var(--chev) center/12px no-repeat;
+transform:rotate(-90deg);transition:transform .12s}
+.td[open]>summary::before{transform:rotate(0)}
+.td>summary:hover,.tf:hover{background:var(--sub)}
+.tf{display:flex;align-items:center;gap:6px;color:var(--fg);
+text-decoration:none;padding:1px 6px 1px 18px;border-radius:4px;white-space:nowrap}
+.tn{overflow:hidden;text-overflow:ellipsis}
+.ic{flex:0 0 auto}
+.td .ic{color:var(--acc)}
+.si{flex:0 0 auto;display:inline-flex;width:16px;height:16px;
+align-items:center;justify-content:center;border:1px solid;border-radius:3px;
+font-size:11px;font-weight:700;line-height:1}
+.si-add{color:var(--ok);border-color:var(--ok)}
+.si-mod{color:var(--warn);border-color:var(--warn)}
+.si-del{color:var(--bad);border-color:var(--bad)}
+.si-ren{color:var(--acc);border-color:var(--acc)}
+.cbadge{margin-left:auto;padding-left:6px;display:inline-flex;align-items:center;
+gap:2px;color:var(--mut);font-size:11px}
 main{flex:1;min-width:0}
 .file{border:1px solid var(--bd);border-radius:6px;margin-bottom:16px;
 overflow:hidden}
@@ -142,6 +187,20 @@ document.addEventListener('click',function(ev){
   if(!tr||ev.target.tagName==='TEXTAREA'||ev.target.tagName==='BUTTON')return;
   openBox(tr,tr.dataset.path,tr.dataset.line);
 });
+function filterTree(q){
+  q=q.trim().toLowerCase();
+  document.querySelectorAll('a.tf').forEach(function(a){
+    a.style.display=(!q||a.dataset.path.indexOf(q)>=0)?'':'none';
+  });
+  document.querySelectorAll('details.td').forEach(function(d){
+    var vis=false;
+    d.querySelectorAll('a.tf').forEach(function(a){if(a.style.display!=='none')vis=true;});
+    d.style.display=vis?'':'none';
+    if(q?vis:true)d.open=true;
+  });
+}
+var flt=document.getElementById('filter');
+if(flt)flt.addEventListener('input',function(){filterTree(this.value);});
 `
 
 // commentRow renders one comment as a table row. Outdated ones are visually
@@ -204,8 +263,14 @@ func renderPage(ctx *viewContext, token string) string {
 			". Those files are shown against the full PR diff.</div>")
 	}
 	b.WriteString("</header><div class=wrap><nav>")
-	for i, f := range ctx.Files {
-		fmt.Fprintf(&b, "<a href='#f%d'>%s</a>", i, esc(f.Path))
+	if len(ctx.Files) > 0 {
+		counts := fileCommentCounts(ctx.Files, ctx.Live)
+		tree := buildFileTree(ctx.Files, counts)
+		b.WriteString("<input class=filter id=filter type=text " +
+			"placeholder=\"Filter files...\" autocomplete=off spellcheck=false>")
+		b.WriteString("<div class=tree>")
+		renderTree(&b, tree, 0)
+		b.WriteString("</div>")
 	}
 	b.WriteString("</nav><main>")
 
