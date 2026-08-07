@@ -108,7 +108,7 @@ font-size:11px;font-weight:700;line-height:1}
 gap:2px;color:var(--mut);font-size:11px}
 main{flex:1;min-width:0}
 .file{border:1px solid var(--bd);border-radius:6px;margin-bottom:16px;
-overflow:hidden}
+overflow:hidden;scroll-margin-top:96px}
 .fh{background:var(--sub);padding:8px 12px;font-family:ui-monospace,monospace;
 font-size:12px;cursor:pointer;display:flex;gap:8px;align-items:center;
 border-bottom:1px solid var(--bd)}

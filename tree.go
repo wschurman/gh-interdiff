@@ -69,7 +69,7 @@ func compressNode(n *treeNode) *treeNode {
 func renderTree(b *strings.Builder, n *treeNode, depth int) {
 	for _, k := range n.order {
 		c := n.children[k]
-		pad := 8 + depth*14
+		pad := depth * 14
 		if c.dir {
 			fmt.Fprintf(b, "<details class=td open><summary style=\"padding-left:%dpx\">"+
 				"%s<span class=tn>%s</span></summary>",
@@ -82,9 +82,11 @@ func renderTree(b *strings.Builder, n *treeNode, depth int) {
 		if c.comments > 0 {
 			badge = fmt.Sprintf("<span class=cbadge>%s%d</span>", commentSVG, c.comments)
 		}
+		// Indent files one full level past their folder row (matching the
+		// per-depth step) so they read as nested under it.
 		fmt.Fprintf(b, "<a class=tf href=\"#f%d\" data-path=\"%s\" "+
 			"style=\"padding-left:%dpx\">%s<span class=tn>%s</span>%s</a>",
-			c.fileIdx, esc(strings.ToLower(pathOf(c.file))), pad,
+			c.fileIdx, esc(strings.ToLower(pathOf(c.file))), pad+14,
 			statusIcon(c.file.Status), esc(c.name), badge)
 	}
 }
