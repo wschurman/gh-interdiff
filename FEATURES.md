@@ -1,12 +1,12 @@
 # Features
 
-Reference for `gh-pr-since`. For the high-level overview and the algorithm,
+Reference for `gh-interdiff`. For the high-level overview and the algorithm,
 see [README.md](README.md).
 
 ## Commands and flags
 
 ```
-gh pr-since [<pr>] [flags]
+gh interdiff [<pr>] [flags]
 ```
 
 When `<pr>` is omitted, the tool infers it from the current branch.
@@ -36,7 +36,7 @@ A PR's head moves every time the author pushes — a new commit, a rebase, an
 amend, or a force-push. Each of those heads is a "version". List them with:
 
 ```
-gh pr-since 123 --list-versions
+gh interdiff 123 --list-versions
 ```
 
 The list is reconstructed from the GitHub timeline (oldest first), marking your
@@ -44,7 +44,7 @@ last-reviewed version and the latest. Diff any two versions by passing their
 `vN` labels (or their SHAs):
 
 ```
-gh pr-since 123 --base v1 --target v3
+gh interdiff 123 --base v1 --target v3
 ```
 
 The diff between the two cancels base-branch churn the same way the default
@@ -64,7 +64,7 @@ incremental one. This is the default; on the command line it is `--base base`
 the incremental "since I reviewed" view, available on the CLI as
 `--since-last-review`.
 
-Versions the tool has fetched are pinned under `refs/pr-since/` and stay
+Versions the tool has fetched are pinned under `refs/interdiff/` and stay
 available. A version force-pushed away before the tool ever saw it may be
 listed as `[unavailable]`; GitHub may have garbage-collected the commit.
 
@@ -124,7 +124,7 @@ comment bodies come from arbitrary PRs, so the tool treats them as untrusted:
 
 ## Notes and limitations
 
-- The tool fetches and pins each PR head it uses under `refs/pr-since/`. This
+- The tool fetches and pins each PR head it uses under `refs/interdiff/`. This
   keeps a reviewed commit alive in your local repository even after a
   force-push. If a reviewed commit is already gone before the tool ever saw
   it, pass `--base` with a commit that still exists.

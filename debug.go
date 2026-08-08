@@ -13,5 +13,5 @@ func dbg(format string, a ...any) {
 	if !debugEnabled {
 		return
 	}
-	fmt.Fprintf(os.Stderr, "pr-since debug: "+format+"\n", a...)
+	fmt.Fprintf(os.Stderr, "interdiff debug: "+format+"\n", a...)
 }

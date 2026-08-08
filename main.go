@@ -1,5 +1,5 @@
-// Command gh-pr-since reviews what changed in a GitHub PR since you last
-// reviewed it, without base-branch churn.
+// Command gh-interdiff reviews a GitHub PR by diffing any two of its versions,
+// without base-branch churn.
 //
 //	base_T      = merge-base(head_T, target)
 //	base_now    = merge-base(head_now, target)
@@ -24,11 +24,11 @@ import (
 	gh "github.com/cli/go-gh/v2"
 )
 
-const usageText = `gh pr-since -- review what changed in a GitHub PR since you last reviewed it,
+const usageText = `gh interdiff -- review a GitHub PR by diffing any two of its versions,
 without base-branch churn.
 
 Usage:
-  gh pr-since [<pr>] [flags]
+  gh interdiff [<pr>] [flags]
 
 When <pr> is omitted, it is inferred from the current branch.
 
@@ -74,7 +74,7 @@ func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintf(os.Stderr, "pr-since: %v\n", err)
+		fmt.Fprintf(os.Stderr, "interdiff: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -92,7 +92,7 @@ func run(args []string) error {
 
 func runReview(args []string) error {
 	opts := &options{}
-	fs := flag.NewFlagSet("pr-since", flag.ContinueOnError)
+	fs := flag.NewFlagSet("interdiff", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Print(usageText) }
 	var excl stringList
 	var nonInteractive, listVers bool

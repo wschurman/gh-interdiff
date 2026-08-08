@@ -229,10 +229,10 @@ function openBox(tr,path,line){
   ok.onclick=function(){
     if(!ta.value.trim())return;
     ok.disabled=true;ok.textContent='Posting...';
-    fetch('/comment?t='+encodeURIComponent(PRS_TOKEN),{method:'POST',
-      headers:{'Content-Type':'application/json','X-PR-Since-Token':PRS_TOKEN},
+    fetch('/comment?t='+encodeURIComponent(IDIFF_TOKEN),{method:'POST',
+      headers:{'Content-Type':'application/json','X-Interdiff-Token':IDIFF_TOKEN},
       body:JSON.stringify({path:path,line:line,body:ta.value,
-        base:PRS_BASE,target:PRS_TARGET})})
+        base:IDIFF_BASE,target:IDIFF_TARGET})})
     .then(function(x){return x.json()})
     .then(function(j){
       if(j.error){ok.disabled=false;ok.textContent='Comment';alert(j.error);return}
@@ -273,7 +273,7 @@ function goVersion(){
   if(sp){var h=document.querySelector('header');
     sp.style.top=(h?h.offsetHeight:0)+'px';sp.style.display='flex';}
   location.assign('/?base='+encodeURIComponent(b.value)+
-    '&target='+encodeURIComponent(t.value)+'&t='+encodeURIComponent(PRS_TOKEN));
+    '&target='+encodeURIComponent(t.value)+'&t='+encodeURIComponent(IDIFF_TOKEN));
 }
 document.querySelectorAll('input[name=vbase],input[name=vtarget]').forEach(
   function(el){el.addEventListener('change',goVersion);});
@@ -687,8 +687,8 @@ func renderPage(ctx *viewContext, token string) string {
 		selBase = fullBaseRef
 	}
 	b.WriteString("<div id=spinner class=spinner><div class=spin></div></div>")
-	fmt.Fprintf(&b, "</main></div><script>var PRS_TOKEN=%q;"+
-		"var PRS_BASE=%q;var PRS_TARGET=%q;\n%s</script>",
+	fmt.Fprintf(&b, "</main></div><script>var IDIFF_TOKEN=%q;"+
+		"var IDIFF_BASE=%q;var IDIFF_TARGET=%q;\n%s</script>",
 		token, selBase, ctx.HeadNow, jsText)
 	return b.String()
 }

@@ -206,6 +206,6 @@ func cmdListVersions(opts *options, gh *ghClient) error {
 		when := formatWhen(v.When)
 		fmt.Printf("  v%-3d %s  %-16s%s\n", i+1, short(v.SHA, 12), when, note)
 	}
-	fmt.Println("\nDiff any two with: gh pr-since --base v1 --target v3 (or pass SHAs)")
+	fmt.Println("\nDiff any two with: gh interdiff --base v1 --target v3 (or pass SHAs)")
 	return nil
 }

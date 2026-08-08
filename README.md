@@ -1,7 +1,7 @@
-# gh-pr-since
+# gh-interdiff
 
-A [GitHub CLI](https://cli.github.com/) extension. It shows what changed in a
-pull request since you last reviewed it, without base-branch churn.
+A [GitHub CLI](https://cli.github.com/) extension. It reviews a pull request by
+diffing any two of its versions, without base-branch churn.
 
 ## The problem
 
@@ -38,7 +38,7 @@ For background, see [this write-up on incremental review][gist].
 ## Install
 
 ```
-gh extension install wschurman/gh-pr-since
+gh extension install wschurman/gh-interdiff
 ```
 
 Requirements: `git` 2.38 or newer, and an authenticated `gh`.
@@ -46,10 +46,10 @@ Requirements: `git` 2.38 or newer, and an authenticated `gh`.
 ## Usage
 
 ```
-gh pr-since                     # review the current branch's PR (whole PR) in a browser
-gh pr-since 123                 # review a specific PR
-gh pr-since --since-last-review # only what changed since your last review
-gh pr-since --non-interactive   # print the diff to stdout
+gh interdiff                     # review the current branch's PR (whole PR) in a browser
+gh interdiff 123                 # review a specific PR
+gh interdiff --since-last-review # only what changed since your last review
+gh interdiff --non-interactive   # print the diff to stdout
 ```
 
 The PR number is optional; without it, the tool infers the PR from the current

@@ -1,4 +1,4 @@
-module github.com/wschurman/gh-pr-since
+module github.com/wschurman/gh-interdiff
 
 go 1.26.5
 

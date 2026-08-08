@@ -21,7 +21,7 @@ import (
 const cspHeader = "default-src 'none'; style-src 'unsafe-inline'; " +
 	"script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'"
 
-const tokenHeader = "X-PR-Since-Token"
+const tokenHeader = "X-Interdiff-Token"
 
 // server binds the shared state and a per-run secret to the request handlers.
 // The secret defends the localhost server on two fronts: it is required on
@@ -72,9 +72,9 @@ func cmdServe(opts *options, gh *ghClient) error {
 	repo, _ := resolveRepo(opts.repo)
 	remote := resolveRemote(opts.remote, repo)
 	if vs, err := listVersions(gh, repo, opts.pr, remote, opts.reviewer); err != nil {
-		fmt.Fprintf(os.Stderr, "pr-since: version picker unavailable: %v\n", err)
+		fmt.Fprintf(os.Stderr, "interdiff: version picker unavailable: %v\n", err)
 	} else if len(vs) == 0 {
-		fmt.Fprintln(os.Stderr, "pr-since: version picker unavailable: no versions found in the PR timeline")
+		fmt.Fprintln(os.Stderr, "interdiff: version picker unavailable: no versions found in the PR timeline")
 	} else {
 		srv.versions = vs
 		for _, v := range vs {

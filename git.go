@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-const refNS = "refs/pr-since"
+const refNS = "refs/interdiff"
 
 var shaRE = regexp.MustCompile(`^[0-9a-fA-F]{7,64}$`)
 
 // validSHA reports whether s is a plausible git object name. Values that reach
-// git as bare arguments (commit SHAs from the GitHub API, --since input) are
+// git as bare arguments (commit SHAs from the GitHub API, --base input) are
 // checked against this so a leading "-" cannot turn into a git option.
 func validSHA(s string) bool {
 	return shaRE.MatchString(s)
