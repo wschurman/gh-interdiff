@@ -44,6 +44,7 @@ Flags:
   --exclude GLOB       extra path glob to exclude (repeatable)
   --port N             port to listen on (default: random)
   --no-open            do not open a browser
+  --debug              log diagnostics (git commands, API calls, timings) to stderr
 
 By default the diff covers the whole PR (its base branch to the current head).
 --since-last-review starts from your last review; --base and --target select
@@ -63,6 +64,7 @@ type options struct {
 	pr              int
 	port            int
 	noOpen          bool
+	debug           bool
 }
 
 type stringList []string
@@ -105,12 +107,14 @@ func runReview(args []string) error {
 	fs.Var(&excl, "exclude", "extra path glob to exclude (repeatable)")
 	fs.IntVar(&opts.port, "port", 0, "port to listen on")
 	fs.BoolVar(&opts.noOpen, "no-open", false, "do not open a browser")
+	fs.BoolVar(&opts.debug, "debug", false, "log diagnostics to stderr")
 
 	pos, err := parseInterleaved(fs, args)
 	if err != nil {
 		return err
 	}
 	opts.exclude = excl
+	debugEnabled = opts.debug
 	if err := resolvePRNumber(opts, pos); err != nil {
 		return err
 	}

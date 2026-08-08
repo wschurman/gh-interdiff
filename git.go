@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 )
 
 const refNS = "refs/pr-since"
@@ -21,6 +22,7 @@ func validSHA(s string) bool {
 
 // gitRaw runs git and captures output without failing on non-zero exit.
 func gitRaw(args ...string) (stdout, stderr string, code int) {
+	start := time.Now()
 	cmd := exec.Command("git", args...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
@@ -32,6 +34,10 @@ func gitRaw(args ...string) (stdout, stderr string, code int) {
 			code = -1
 			errb.WriteString(err.Error())
 		}
+	}
+	if debugEnabled {
+		dbg("git %s -> exit %d (%s)", strings.Join(args, " "), code,
+			time.Since(start).Round(time.Millisecond))
 	}
 	return out.String(), errb.String(), code
 }

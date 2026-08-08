@@ -63,6 +63,7 @@ func paginate[T any](g *ghClient, path string) ([]T, error) {
 		}
 		var batch []T
 		url := fmt.Sprintf("%s%sper_page=100&page=%d", path, sep, page)
+		dbg("GET %s", url)
 		if err := g.rest.Get(url, &batch); err != nil {
 			return nil, err
 		}
@@ -85,10 +86,13 @@ type prInfo struct {
 
 func fetchPR(g *ghClient, repo string, pr int) (*prInfo, error) {
 	var info prInfo
-	err := g.rest.Get(fmt.Sprintf("repos/%s/pulls/%d", repo, pr), &info)
+	path := fmt.Sprintf("repos/%s/pulls/%d", repo, pr)
+	dbg("GET %s", path)
+	err := g.rest.Get(path, &info)
 	if err != nil {
 		return nil, err
 	}
+	dbg("PR #%d: head=%s base=%s title=%q", pr, short(info.Head.SHA, 12), info.Base.Ref, info.Title)
 	return &info, nil
 }
 
@@ -146,6 +150,7 @@ func postComment(g *ghClient, repo string, pr int, headNow, path string, line in
 		return err
 	}
 	out := map[string]any{}
+	dbg("POST comment on %s#%d %s:%d @ %s", repo, pr, path, line, short(headNow, 12))
 	return g.rest.Post(fmt.Sprintf("repos/%s/pulls/%d/comments", repo, pr),
 		bytes.NewReader(payload), &out)
 }

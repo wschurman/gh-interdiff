@@ -143,8 +143,10 @@ func (s *server) viewFor(base, target string) (*viewContext, error) {
 		// Re-attach the current version list: the default view is computed
 		// and cached during startup, before the versions are enumerated.
 		ctx.Versions = s.versions
+		dbg("view base=%q target=%q: cache hit", base, target)
 		return ctx, nil
 	}
+	dbg("view base=%q target=%q: computing", base, target)
 	o := *s.opts
 	o.base, o.target = base, target
 	ctx, err := compute(&o, s.gh)

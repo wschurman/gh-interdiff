@@ -123,6 +123,7 @@ func listVersions(g *ghClient, repo string, pr int, remote, reviewer string) ([]
 	if !ok {
 		return nil, fmt.Errorf("invalid repository %q", repo)
 	}
+	dbg("graphql: timeline for %s/%s#%d", owner, name, pr)
 	var resp timelineResp
 	err := g.gql.Do(timelineQuery, map[string]interface{}{
 		"owner": owner, "repo": name, "pr": pr,
@@ -132,6 +133,8 @@ func listVersions(g *ghClient, repo string, pr int, remote, reviewer string) ([]
 	}
 	prData := resp.Repository.PullRequest
 	cands := reconstructHeads(prData.TimelineItems.Nodes, prData.HeadRefOid)
+	dbg("timeline: %d node(s) -> %d version head(s)",
+		len(prData.TimelineItems.Nodes), len(cands))
 
 	// Make the heads available and record which resolved.
 	shas := make([]string, len(cands))

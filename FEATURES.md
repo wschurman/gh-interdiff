@@ -24,6 +24,7 @@ When `<pr>` is omitted, the tool infers it from the current branch.
 | `--exclude GLOB` | Extra path glob to exclude. Repeatable. |
 | `--port N` | Port for the browser view. Default: a random free port. |
 | `--no-open` | Do not open a browser. |
+| `--debug` | Log diagnostics (git commands with timings, API calls, resolved heads) to stderr. Safe with `--non-interactive`, since the diff stays on stdout. |
 
 By default the diff covers the whole PR: the target branch base to the current
 head. Pass `--since-last-review` to start from your most recent submitted review

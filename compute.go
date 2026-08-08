@@ -46,6 +46,8 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 		return nil, err
 	}
 	remote := resolveRemote(opts.remote, repo)
+	dbg("compute: repo=%s remote=%s base=%q target=%q review=%v",
+		repo, remote, opts.base, opts.target, opts.sinceLastReview)
 	pr, err := fetchPR(gh, repo, opts.pr)
 	if err != nil {
 		return nil, err
@@ -141,9 +143,14 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 	if err != nil {
 		return nil, err
 	}
+	dbg("heads: base=%s target=%s | branch base %s -> %s | fullBase=%v",
+		short(headT, 12), short(headNow, 12), short(baseT, 12), short(baseNow, 12), fullBase)
 	tree, conflicts, err := normalize(headT, baseT, baseNow)
 	if err != nil {
 		return nil, err
+	}
+	if len(conflicts) > 0 {
+		dbg("normalize: %d conflicted path(s): %s", len(conflicts), strings.Join(conflicts, ", "))
 	}
 
 	excludes := append(append([]string{}, defaultExcludes...), opts.exclude...)
@@ -177,6 +184,8 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 	}
 	inline, byFile, margin := splitThreads(files, threads)
 	counts := threadCounts(files, threads)
+	dbg("result: %d file(s), %d thread(s) (%d inline, %d margin)",
+		len(files), len(threads), len(inline), len(margin))
 
 	nc, err := git("rev-list", "--count", baseT+".."+baseNow)
 	if err != nil {
