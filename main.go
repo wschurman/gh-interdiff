@@ -37,9 +37,9 @@ Flags:
   --list-versions     list the PR's version history (heads over time) and exit
   --repo owner/name   repository (default: repo of the current directory; requires <pr>)
   --remote name       git remote to fetch from (default: the remote matching the repo)
-  --base SHA           base version: head SHA to diff from (default: the PR base, i.e. the whole PR)
+  --base SHA|vN        base version to diff from: a head SHA or a "vN" label (default: the whole PR)
   --since-last-review  anchor the base at your last submitted review instead of the PR base
-  --target SHA         target version: head SHA to diff to (default: the current PR head)
+  --target SHA|vN      target version to diff to: a head SHA or a "vN" label (default: the current head)
   --reviewer LOGIN     whose review --since-last-review uses (default: @me)
   --exclude GLOB       extra path glob to exclude (repeatable)
   --port N             port to listen on (default: random)

@@ -75,6 +75,33 @@ func TestSplitRepo(t *testing.T) {
 	}
 }
 
+func TestVersionRef(t *testing.T) {
+	for _, s := range []string{"v1", "V12", "v99"} {
+		if !isVersionRef(s) {
+			t.Errorf("%q should be a version ref", s)
+		}
+	}
+	for _, s := range []string{"", "base", "abc1234", "3", "v", "v1a"} {
+		if isVersionRef(s) {
+			t.Errorf("%q should not be a version ref", s)
+		}
+	}
+
+	vs := []version{{SHA: "sha1"}, {SHA: "sha2"}, {SHA: "sha3"}}
+	if got, err := resolveVersionRef(vs, "v2"); err != nil || got != "sha2" {
+		t.Errorf("v2 -> %q %v, want sha2", got, err)
+	}
+	if got, err := resolveVersionRef(vs, "V3"); err != nil || got != "sha3" {
+		t.Errorf("V3 -> %q %v, want sha3", got, err)
+	}
+	if _, err := resolveVersionRef(vs, "v0"); err == nil {
+		t.Error("v0 should be out of range")
+	}
+	if _, err := resolveVersionRef(vs, "v4"); err == nil {
+		t.Error("v4 should be out of range")
+	}
+}
+
 func TestFormatWhen(t *testing.T) {
 	if formatWhen("") != "" || formatWhen("bad") != "" {
 		t.Error("empty/invalid should format to empty")

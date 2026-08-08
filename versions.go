@@ -2,9 +2,26 @@ package main
 
 import (
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
+
+var versionRefRE = regexp.MustCompile(`^[vV](\d+)$`)
+
+// isVersionRef reports whether s is a "vN" version label rather than a SHA.
+func isVersionRef(s string) bool { return versionRefRE.MatchString(s) }
+
+// resolveVersionRef maps a "vN" label to its head SHA using the version list.
+func resolveVersionRef(vs []version, ref string) (string, error) {
+	m := versionRefRE.FindStringSubmatch(ref)
+	n, _ := strconv.Atoi(m[1])
+	if n < 1 || n > len(vs) {
+		return "", fmt.Errorf("no version %s (the PR has v1..v%d)", ref, len(vs))
+	}
+	return vs[n-1].SHA, nil
+}
 
 // Version marker labels shown as pills in the picker.
 const (
@@ -186,6 +203,6 @@ func cmdListVersions(opts *options, gh *ghClient) error {
 		when := formatWhen(v.When)
 		fmt.Printf("  v%-3d %s  %-16s%s\n", i+1, short(v.SHA, 12), when, note)
 	}
-	fmt.Println("\nDiff any two with: gh pr-since --base <sha> --target <sha>")
+	fmt.Println("\nDiff any two with: gh pr-since --base v1 --target v3 (or pass SHAs)")
 	return nil
 }

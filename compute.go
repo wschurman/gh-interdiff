@@ -50,9 +50,30 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	// --base and --target accept "vN" version labels in addition to SHAs;
+	// resolve those against the version list (one lookup covers both).
+	baseArg, targetArg := opts.base, opts.target
+	if isVersionRef(baseArg) || isVersionRef(targetArg) {
+		vs, err := listVersions(gh, repo, opts.pr, remote, opts.reviewer)
+		if err != nil {
+			return nil, err
+		}
+		if isVersionRef(baseArg) {
+			if baseArg, err = resolveVersionRef(vs, baseArg); err != nil {
+				return nil, err
+			}
+		}
+		if isVersionRef(targetArg) {
+			if targetArg, err = resolveVersionRef(vs, targetArg); err != nil {
+				return nil, err
+			}
+		}
+	}
+
 	headNow := pr.Head.SHA
-	if opts.target != "" {
-		headNow = opts.target // an explicitly chosen target version
+	if targetArg != "" {
+		headNow = targetArg // an explicitly chosen target version
 	}
 	target := pr.Base.Ref
 	if !validSHA(headNow) {
@@ -66,10 +87,10 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 	var headT string
 	fullBase := false
 	switch {
-	case opts.base == fullBaseRef:
+	case baseArg == fullBaseRef:
 		fullBase = true
-	case opts.base != "":
-		headT = opts.base
+	case baseArg != "":
+		headT = baseArg
 		if !validSHA(headT) {
 			return nil, fmt.Errorf("invalid base SHA %q", headT)
 		}

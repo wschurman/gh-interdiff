@@ -17,9 +17,9 @@ When `<pr>` is omitted, the tool infers it from the current branch.
 | `--list-versions` | List the PR's version history (heads over time) and exit. |
 | `--repo owner/name` | Target repository. Requires an explicit `<pr>`. |
 | `--remote name` | Git remote to fetch from. Default: the remote that matches the repository. |
-| `--base SHA` | Base version: the head SHA to diff from. Default: the PR base (the whole PR). |
+| `--base SHA\|vN` | Base version to diff from: a head SHA or a `vN` label. Default: the PR base (the whole PR). |
 | `--since-last-review` | Anchor the base at your last submitted review instead of the PR base. |
-| `--target SHA` | Target version: the head SHA to diff to. Default: the current PR head. |
+| `--target SHA\|vN` | Target version to diff to: a head SHA or a `vN` label. Default: the current PR head. |
 | `--reviewer LOGIN` | Whose review `--since-last-review` uses. Default: `@me`. |
 | `--exclude GLOB` | Extra path glob to exclude. Repeatable. |
 | `--port N` | Port for the browser view. Default: a random free port. |
@@ -40,10 +40,10 @@ gh pr-since 123 --list-versions
 
 The list is reconstructed from the GitHub timeline (oldest first), marking your
 last-reviewed version and the latest. Diff any two versions by passing their
-SHAs:
+`vN` labels (or their SHAs):
 
 ```
-gh pr-since 123 --base <base-sha> --target <target-sha>
+gh pr-since 123 --base v1 --target v3
 ```
 
 The diff between the two cancels base-branch churn the same way the default
