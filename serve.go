@@ -19,7 +19,8 @@ import (
 // frame-ancestors does not inherit from default-src, so it is named
 // explicitly to keep the page out of any frame.
 const cspHeader = "default-src 'none'; style-src 'unsafe-inline'; " +
-	"script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'"
+	"script-src 'unsafe-inline'; connect-src 'self'; img-src data:; " +
+	"frame-ancestors 'none'"
 
 const tokenHeader = "X-Interdiff-Token"
 

@@ -15,6 +15,16 @@ func esc(s string) string {
 	return html.EscapeString(s)
 }
 
+// faviconLink is an inline SVG favicon (a diff glyph: green add bar over red
+// remove bar). "#" in the hex colors is URL-encoded as %23 because it would
+// otherwise start a data-URI fragment. The CSP allows img-src data: for it.
+const faviconLink = `<link rel=icon href="data:image/svg+xml,` +
+	`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'>` +
+	`<rect width='16' height='16' rx='3' fill='%230d1117'/>` +
+	`<rect x='3' y='4.5' width='10' height='2.5' rx='1.25' fill='%233fb950'/>` +
+	`<rect x='3' y='9' width='10' height='2.5' rx='1.25' fill='%23f85149'/>` +
+	`</svg>">`
+
 // Octicons (MIT-licensed, from GitHub's icon set), inlined so the page needs
 // no external resources.
 const folderSVG = `<svg class=ic viewBox="0 0 16 16" width=16 height=16 aria-hidden=true><path fill="currentColor" d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"></path></svg>`
@@ -523,8 +533,10 @@ func renderPage(ctx *viewContext, token string) string {
 	if ctx.Title != "" {
 		title = fmt.Sprintf("%s · %s#%d", ctx.Title, ctx.Repo, ctx.PR)
 	}
-	fmt.Fprintf(&b, "<!doctype html><meta charset=utf-8>"+
-		"<title>%s</title><style>%s</style><header>", esc(title), cssText)
+	b.WriteString("<!doctype html><meta charset=utf-8>")
+	b.WriteString(faviconLink)
+	fmt.Fprintf(&b, "<title>%s</title>", esc(title))
+	fmt.Fprintf(&b, "<style>%s</style><header>", cssText)
 	pr := prURL(ctx.Host, ctx.Repo, ctx.PR)
 	fmt.Fprintf(&b, "<h1><a href=\"%s\" target=_blank rel=noopener>%s</a></h1>",
 		esc(pr), esc(ctx.Title))
