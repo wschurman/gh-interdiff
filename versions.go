@@ -6,6 +6,12 @@ import (
 	"time"
 )
 
+// Version marker labels shown as pills in the picker.
+const (
+	labelLastReview = "Your last review"
+	labelLatest     = "Latest"
+)
+
 // version is one head the PR pointed at over its lifetime — a reviewable
 // snapshot, the same idea as a Graphite "version".
 type version struct {
@@ -123,10 +129,10 @@ func listVersions(g *ghClient, repo string, pr int, remote, reviewer string) ([]
 	for i, c := range cands {
 		v := version{SHA: c.sha, When: c.when, Available: haveObject(c.sha)}
 		if c.sha == prData.HeadRefOid {
-			v.Label = "latest"
+			v.Label = labelLatest
 		}
 		if c.sha == reviewed {
-			v.Label = "your last review"
+			v.Label = labelLastReview
 		}
 		out[i] = v
 	}

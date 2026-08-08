@@ -90,8 +90,8 @@ func TestRenderPicker(t *testing.T) {
 		HeadNow: "cccccccccccccccccccccccccccccccccccccccc",
 		Versions: []version{
 			{SHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Available: true},
-			{SHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Available: true, Label: "your last review"},
-			{SHA: "cccccccccccccccccccccccccccccccccccccccc", Available: true, Label: "latest"},
+			{SHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Available: true, Label: labelLastReview},
+			{SHA: "cccccccccccccccccccccccccccccccccccccccc", Available: true, Label: labelLatest},
 			{SHA: "dddddddddddddddddddddddddddddddddddddddd", Available: false},
 		},
 	}
@@ -107,9 +107,12 @@ func TestRenderPicker(t *testing.T) {
 	if !strings.Contains(html, "unavail") || !strings.Contains(html, "disabled") {
 		t.Error("unavailable version should be disabled")
 	}
-	// Markers render.
-	if !strings.Contains(html, "your last review") || !strings.Contains(html, "latest") {
-		t.Error("version markers should render")
+	// Markers render, with the review marker as a distinct blue pill.
+	if !strings.Contains(html, `class='vmark review'>Your last review`) {
+		t.Error("the last-review marker should render as a review pill")
+	}
+	if !strings.Contains(html, `class='vmark'>Latest`) {
+		t.Error("the latest marker should render as a neutral pill")
 	}
 	// The button labels the selection by version number (v2 = HeadT, v3 = HeadNow).
 	if !strings.Contains(html, "v2 &rarr; v3") {

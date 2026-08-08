@@ -56,12 +56,13 @@ func commitLink(host, repo, sha string, n int) string {
 const cssText = `
 :root{--bg:#fff;--fg:#1f2328;--mut:#59636e;--bd:#d1d9e0;--sub:#f6f8fa;
 --add:#e6ffec;--addb:#aceebb;--del:#ffebe9;--delb:#ffcecb;--acc:#0969da;
---ok:#1a7f37;--warn:#9a6700;--bad:#cf222e;
+--ok:#1a7f37;--warn:#9a6700;--bad:#cf222e;--pillrev-bg:#ddf4ff;--pillrev-fg:#0969da;
 --sc:#6e7781;--sk:#cf222e;--ss:#0a3069;--sn:#0550ae;--sf:#8250df;--stag:#116329;
 --chev:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M12.78 5.22a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.22 6.28a.75.75 0 1 1 1.06-1.06L8 8.94l3.72-3.72a.75.75 0 0 1 1.06 0Z'/></svg>")}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;
 --bd:#3d444d;--sub:#151b23;--add:#12261e;--addb:#2ea04326;--del:#25171c;
 --delb:#f8514926;--acc:#4493f8;--ok:#3fb950;--warn:#d29922;--bad:#f85149;
+--pillrev-bg:#388bfd26;--pillrev-fg:#4493f8;
 --sc:#8b949e;--sk:#ff7b72;--ss:#a5d6ff;--sn:#79c0ff;--sf:#d2a8ff;--stag:#7ee787}}
 .hl-c{color:var(--sc)}.hl-k{color:var(--sk)}.hl-s{color:var(--ss)}
 .hl-n{color:var(--sn)}.hl-fn{color:var(--sf)}.hl-tag{color:var(--stag)}
@@ -95,8 +96,10 @@ input[name=vbase]{accent-color:var(--bad)}
 input[name=vtarget]{accent-color:var(--ok)}
 .vlabel{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vlabel .sha{font-family:ui-monospace,monospace}
-.vmark{font-size:10px;font-weight:600;padding:1px 6px;border-radius:20px;
-background:var(--sub);border:1px solid var(--bd);color:var(--acc)}
+.vmark{font-size:10px;font-weight:600;padding:1px 8px;border-radius:20px;
+background:var(--sub);border:1px solid var(--bd);color:var(--fg);white-space:nowrap}
+.vmark.review{background:var(--pillrev-bg);border-color:transparent;
+color:var(--pillrev-fg)}
 .meta a,.cm a{color:var(--acc);text-decoration:none}
 .meta a:hover,.cm a:hover{text-decoration:underline}
 .warn{background:var(--del);border:1px solid var(--delb);border-radius:6px;
@@ -473,7 +476,11 @@ func renderPicker(ctx *viewContext) string {
 		}
 		mark := ""
 		if v.Label != "" {
-			mark = fmt.Sprintf(" <span class=vmark>%s</span>", esc(v.Label))
+			mcls := "vmark"
+			if v.Label == labelLastReview {
+				mcls = "vmark review"
+			}
+			mark = fmt.Sprintf(" <span class='%s'>%s</span>", mcls, esc(v.Label))
 		}
 		when := formatWhen(v.When)
 		fmt.Fprintf(&b, "<label class='%s'>"+

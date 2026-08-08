@@ -86,10 +86,10 @@ func cmdServe(opts *options, gh *ghClient) error {
 	if len(srv.versions) == 0 {
 		var fb []version
 		if ctx.HeadT != "" {
-			fb = append(fb, version{SHA: ctx.HeadT, Label: "your last review", Available: haveObject(ctx.HeadT)})
+			fb = append(fb, version{SHA: ctx.HeadT, Label: labelLastReview, Available: haveObject(ctx.HeadT)})
 		}
 		if ctx.HeadNow != "" && ctx.HeadNow != ctx.HeadT {
-			fb = append(fb, version{SHA: ctx.HeadNow, Label: "latest", Available: haveObject(ctx.HeadNow)})
+			fb = append(fb, version{SHA: ctx.HeadNow, Label: labelLatest, Available: haveObject(ctx.HeadNow)})
 		}
 		if len(fb) >= 2 {
 			srv.versions = fb
