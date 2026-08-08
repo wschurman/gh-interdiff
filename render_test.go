@@ -142,6 +142,27 @@ func TestRenderPicker(t *testing.T) {
 	}
 }
 
+func TestRenderLoadingAndError(t *testing.T) {
+	load := renderLoading("o/r", 7, "Fix the bug")
+	if !strings.Contains(load, "<title>Fix the bug · o/r#7</title>") {
+		t.Errorf("loading page title wrong:\n%s", load)
+	}
+	if !strings.Contains(load, "loading the diff") || !strings.Contains(load, "class=spin") {
+		t.Error("loading page should show a spinner and loading text")
+	}
+	if !strings.Contains(load, "location.reload()") {
+		t.Error("loading page should reload itself until ready")
+	}
+
+	e := renderError("o/r", 7, "Fix the bug", "boom")
+	if !strings.Contains(e, "Could not build the diff") || !strings.Contains(e, "boom") {
+		t.Errorf("error page should show the failure:\n%s", e)
+	}
+	if strings.Contains(e, "location.reload()") {
+		t.Error("error page should not reload")
+	}
+}
+
 func TestRenderIncludesSpinner(t *testing.T) {
 	html := renderPage(&viewContext{Repo: "o/r", PR: 1}, "tok")
 	if !strings.Contains(html, `id=spinner`) || !strings.Contains(html, "class=spin>") {

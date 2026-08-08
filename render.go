@@ -516,6 +516,49 @@ func renderPicker(ctx *viewContext) string {
 	return b.String()
 }
 
+// pageTitle is the browser-tab title: the PR title (when known) followed by
+// the repo#pr reference.
+func pageTitle(repo string, pr int, title string) string {
+	if title != "" {
+		return fmt.Sprintf("%s · %s#%d", title, repo, pr)
+	}
+	return fmt.Sprintf("%s#%d", repo, pr)
+}
+
+// pageHead writes the doctype, favicon, title, style, and opening header with
+// the PR heading — the shell shared by the real, loading, and error pages.
+func pageHead(b *strings.Builder, repo string, pr int, title string) {
+	b.WriteString("<!doctype html><meta charset=utf-8>")
+	b.WriteString(faviconLink)
+	fmt.Fprintf(b, "<title>%s</title><style>%s</style><header>",
+		esc(pageTitle(repo, pr, title)), cssText)
+	if title != "" {
+		fmt.Fprintf(b, "<h1>%s</h1>", esc(title))
+	}
+}
+
+// renderLoading is served while the background warmup computes the default
+// view. It reloads itself until the real page is ready.
+func renderLoading(repo string, pr int, title string) string {
+	var b strings.Builder
+	pageHead(&b, repo, pr, title)
+	fmt.Fprintf(&b, "<div class=meta>%s#%d &middot; loading the diff&hellip;</div>",
+		esc(repo), pr)
+	b.WriteString("</header><div class=spin style=\"margin:18vh auto\"></div>" +
+		"<script>setTimeout(function(){location.reload()},700)</script>")
+	return b.String()
+}
+
+// renderError is served when the background warmup failed.
+func renderError(repo string, pr int, title, msg string) string {
+	var b strings.Builder
+	pageHead(&b, repo, pr, title)
+	fmt.Fprintf(&b, "<div class=meta>%s#%d</div></header>", esc(repo), pr)
+	fmt.Fprintf(&b, "<div class=wrap><div class=warn><b>Could not build the diff.</b>"+
+		"<br>%s</div></div>", esc(msg))
+	return b.String()
+}
+
 func renderPage(ctx *viewContext, token string) string {
 	byNew := map[rowKey][]*thread{}
 	byOld := map[rowKey][]*thread{}
@@ -529,13 +572,9 @@ func renderPage(ctx *viewContext, token string) string {
 	}
 
 	var b strings.Builder
-	title := fmt.Sprintf("%s#%d", ctx.Repo, ctx.PR)
-	if ctx.Title != "" {
-		title = fmt.Sprintf("%s · %s#%d", ctx.Title, ctx.Repo, ctx.PR)
-	}
 	b.WriteString("<!doctype html><meta charset=utf-8>")
 	b.WriteString(faviconLink)
-	fmt.Fprintf(&b, "<title>%s</title>", esc(title))
+	fmt.Fprintf(&b, "<title>%s</title>", esc(pageTitle(ctx.Repo, ctx.PR, ctx.Title)))
 	fmt.Fprintf(&b, "<style>%s</style><header>", cssText)
 	pr := prURL(ctx.Host, ctx.Repo, ctx.PR)
 	fmt.Fprintf(&b, "<h1><a href=\"%s\" target=_blank rel=noopener>%s</a></h1>",

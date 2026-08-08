@@ -41,6 +41,14 @@ type server struct {
 	versions []version
 	allowed  map[string]bool // SHAs a request may select as base/target
 
+	// Loading state: the default view and version list are computed in the
+	// background so the browser can open at once. Guarded by mu.
+	loadRepo  string
+	loadPR    int
+	loadTitle string
+	ready     bool
+	loadErr   error
+
 	mu    sync.Mutex
 	cache map[[2]string]*viewContext
 }
@@ -55,50 +63,26 @@ func cmdServe(opts *options, gh *ghClient) error {
 		return err
 	}
 
-	srv := &server{
-		opts: opts, gh: gh, login: login, token: tok,
-		allowed: map[string]bool{},
-		cache:   map[[2]string]*viewContext{},
+	// Fast prefetch: resolve the repo and fetch the PR (one API call) so the
+	// loading page can show the title immediately. The heavy work is deferred.
+	repo, err := resolveRepo(opts.repo)
+	if err != nil {
+		return err
 	}
-
-	// The default view (base = last review, target = current head).
-	ctx, err := srv.viewFor("", "")
+	remote := resolveRemote(opts.remote, repo)
+	pr, err := fetchPR(gh, repo, opts.pr)
 	if err != nil {
 		return err
 	}
 
-	// The version list powers the picker and bounds which SHAs a request may
-	// select. Best-effort: if it fails, the picker is simply absent, but say
-	// why so it is not a silent no-op.
-	repo, _ := resolveRepo(opts.repo)
-	remote := resolveRemote(opts.remote, repo)
-	if vs, err := listVersions(gh, repo, opts.pr, remote, opts.reviewer); err != nil {
-		fmt.Fprintf(os.Stderr, "interdiff: version picker unavailable: %v\n", err)
-	} else if len(vs) == 0 {
-		fmt.Fprintln(os.Stderr, "interdiff: version picker unavailable: no versions found in the PR timeline")
-	} else {
-		srv.versions = vs
-		for _, v := range vs {
-			srv.allowed[v.SHA] = true
-		}
+	srv := &server{
+		opts: opts, gh: gh, login: login, token: tok,
+		allowed:   map[string]bool{},
+		cache:     map[[2]string]*viewContext{},
+		loadRepo:  repo,
+		loadPR:    opts.pr,
+		loadTitle: pr.Title,
 	}
-	// Fall back to the review head and the current head so the picker still
-	// appears (Base row plus these) when the timeline scan came up empty.
-	if len(srv.versions) == 0 {
-		var fb []version
-		if rev, _ := lastReviewedHead(gh, repo, opts.pr, opts.reviewer); rev != "" {
-			fb = append(fb, version{SHA: rev, Label: labelLastReview, Available: haveObject(rev)})
-		}
-		if ctx.HeadNow != "" {
-			fb = append(fb, version{SHA: ctx.HeadNow, Label: labelLatest, Available: haveObject(ctx.HeadNow)})
-		}
-		srv.versions = fb
-		for _, v := range fb {
-			srv.allowed[v.SHA] = true
-		}
-	}
-	// Always allow the current head (the default target).
-	srv.allowed[ctx.HeadNow] = true
 
 	ln, err := net.Listen("tcp", "127.0.0.1:"+fmt.Sprint(opts.port))
 	if err != nil {
@@ -111,16 +95,10 @@ func cmdServe(opts *options, gh *ghClient) error {
 	mux.HandleFunc("/comment", srv.handleCommentRoute)
 
 	url := fmt.Sprintf("http://%s/?t=%s", srv.host, tok)
-	fileThreadN := 0
-	for _, ts := range ctx.FileThreads {
-		fileThreadN += len(ts)
-	}
-	fmt.Printf("%s#%d  %s\n", ctx.Repo, ctx.PR, ctx.Title)
-	fmt.Printf("%d file(s) changed since %s; %d thread(s) inline, %d above files, %d in margin\n",
-		len(ctx.Files), short(ctx.HeadT, 12),
-		len(ctx.InlineThreads), fileThreadN, len(ctx.MarginThreads))
+	fmt.Printf("%s#%d  %s\n", repo, opts.pr, pr.Title)
 	fmt.Printf("serving %s   (ctrl-c to stop)\n", url)
 
+	// Open the browser now, onto the loading page.
 	if !opts.noOpen {
 		b := browser.New("", os.Stdout, os.Stderr)
 		go func() {
@@ -128,8 +106,68 @@ func cmdServe(opts *options, gh *ghClient) error {
 			b.Browse(url)
 		}()
 	}
+	// Compute the default view and version list in the background.
+	go srv.warmup(repo, remote)
+
 	httpSrv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	return httpSrv.Serve(ln)
+}
+
+// warmup computes the default view and enumerates versions, then marks the
+// server ready. It runs in a goroutine so the browser opens immediately.
+func (s *server) warmup(repo, remote string) {
+	ctx, err := s.viewFor("", "")
+	if err != nil {
+		s.mu.Lock()
+		s.loadErr = err
+		s.ready = true
+		s.mu.Unlock()
+		fmt.Fprintf(os.Stderr, "interdiff: %v\n", err)
+		return
+	}
+
+	// The version list powers the picker and bounds which SHAs a request may
+	// select. Best-effort: if it fails, the picker falls back to two heads.
+	var versions []version
+	if vs, verr := listVersions(s.gh, repo, s.opts.pr, remote, s.opts.reviewer); verr != nil {
+		fmt.Fprintf(os.Stderr, "interdiff: version picker unavailable: %v\n", verr)
+	} else if len(vs) == 0 {
+		fmt.Fprintln(os.Stderr, "interdiff: version picker unavailable: no versions found in the PR timeline")
+	} else {
+		versions = vs
+	}
+	if len(versions) == 0 {
+		if rev, _ := lastReviewedHead(s.gh, repo, s.opts.pr, s.opts.reviewer); rev != "" {
+			versions = append(versions, version{SHA: rev, Label: labelLastReview, Available: haveObject(rev)})
+		}
+		if ctx.HeadNow != "" {
+			versions = append(versions, version{SHA: ctx.HeadNow, Label: labelLatest, Available: haveObject(ctx.HeadNow)})
+		}
+	}
+
+	s.mu.Lock()
+	s.versions = versions
+	for _, v := range versions {
+		s.allowed[v.SHA] = true
+	}
+	s.allowed[ctx.HeadNow] = true
+	s.ready = true
+	s.mu.Unlock()
+
+	fileThreadN := 0
+	for _, ts := range ctx.FileThreads {
+		fileThreadN += len(ts)
+	}
+	fmt.Printf("%d file(s) changed; %d thread(s) inline, %d above files, %d in margin\n",
+		len(ctx.Files), len(ctx.InlineThreads), fileThreadN, len(ctx.MarginThreads))
+}
+
+// status reports whether the background warmup has finished and any fatal
+// error it hit.
+func (s *server) status() (ready bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ready, s.loadErr
 }
 
 // viewFor returns the view for a (base, target) selection, computing and
@@ -172,14 +210,22 @@ func (s *server) selection(r *http.Request) (base, target string, err error) {
 	if !s.baseAllowed(base) {
 		return "", "", fmt.Errorf("unknown base version %q", base)
 	}
-	if target != "" && !s.allowed[target] {
+	if target != "" && !s.allowedSHA(target) {
 		return "", "", fmt.Errorf("unknown target version %q", target)
 	}
 	return base, target, nil
 }
 
 func (s *server) baseAllowed(base string) bool {
-	return base == "" || base == fullBaseRef || s.allowed[base]
+	return base == "" || base == fullBaseRef || s.allowedSHA(base)
+}
+
+// allowedSHA reports whether sha may be selected. It locks because the allowed
+// set is populated by the background warmup while requests are being served.
+func (s *server) allowedSHA(sha string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.allowed[sha]
 }
 
 func (s *server) handlePage(w http.ResponseWriter, r *http.Request) {
@@ -194,6 +240,19 @@ func (s *server) handlePage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		send(w, http.StatusBadRequest, esc(err.Error()), "text/plain")
 		return
+	}
+	// Until the background warmup finishes, the default view shows a loading
+	// page that reloads itself; the computed page replaces it once ready.
+	if base == "" && target == "" {
+		if ready, lerr := s.status(); !ready {
+			send(w, http.StatusOK, renderLoading(s.loadRepo, s.loadPR, s.loadTitle),
+				"text/html; charset=utf-8")
+			return
+		} else if lerr != nil {
+			send(w, http.StatusOK, renderError(s.loadRepo, s.loadPR, s.loadTitle, lerr.Error()),
+				"text/html; charset=utf-8")
+			return
+		}
 	}
 	ctx, err := s.viewFor(base, target)
 	if err != nil {
