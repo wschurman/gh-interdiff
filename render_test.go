@@ -142,6 +142,16 @@ func TestRenderPicker(t *testing.T) {
 	}
 }
 
+func TestRenderIncludesSpinner(t *testing.T) {
+	html := renderPage(&viewContext{Repo: "o/r", PR: 1}, "tok")
+	if !strings.Contains(html, `id=spinner`) || !strings.Contains(html, "class=spin>") {
+		t.Error("the loading spinner element should be present")
+	}
+	if !strings.Contains(html, "sp.style.display='flex'") {
+		t.Error("version selection should reveal the spinner")
+	}
+}
+
 func TestHumanizeTime(t *testing.T) {
 	if humanizeTime("") != "" || humanizeTime("not-a-date") != "" {
 		t.Error("empty/invalid input should yield empty string")

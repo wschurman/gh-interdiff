@@ -57,12 +57,13 @@ const cssText = `
 :root{--bg:#fff;--fg:#1f2328;--mut:#59636e;--bd:#d1d9e0;--sub:#f6f8fa;
 --add:#e6ffec;--addb:#aceebb;--del:#ffebe9;--delb:#ffcecb;--acc:#0969da;
 --ok:#1a7f37;--warn:#9a6700;--bad:#cf222e;--pillrev-bg:#ddf4ff;--pillrev-fg:#0969da;
+--overlay:#ffffffb3;
 --sc:#6e7781;--sk:#cf222e;--ss:#0a3069;--sn:#0550ae;--sf:#8250df;--stag:#116329;
 --chev:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M12.78 5.22a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.22 6.28a.75.75 0 1 1 1.06-1.06L8 8.94l3.72-3.72a.75.75 0 0 1 1.06 0Z'/></svg>")}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;
 --bd:#3d444d;--sub:#151b23;--add:#12261e;--addb:#2ea04326;--del:#25171c;
 --delb:#f8514926;--acc:#4493f8;--ok:#3fb950;--warn:#d29922;--bad:#f85149;
---pillrev-bg:#388bfd26;--pillrev-fg:#4493f8;
+--pillrev-bg:#388bfd26;--pillrev-fg:#4493f8;--overlay:#0d1117b3;
 --sc:#8b949e;--sk:#ff7b72;--ss:#a5d6ff;--sn:#79c0ff;--sf:#d2a8ff;--stag:#7ee787}}
 .hl-c{color:var(--sc)}.hl-k{color:var(--sk)}.hl-s{color:var(--ss)}
 .hl-n{color:var(--sn)}.hl-fn{color:var(--sf)}.hl-tag{color:var(--stag)}
@@ -201,6 +202,11 @@ background:hsl(var(--h) 55% 45%);color:#fff;font-size:11px;font-weight:600}
 .cwho .st{font-weight:400;color:var(--mut);font-size:12px;margin-left:4px}
 .ctext{white-space:pre-wrap;word-break:break-word;font-size:13px;margin-top:2px}
 .empty{padding:40px;text-align:center;color:var(--mut)}
+.spinner{display:none;position:fixed;left:0;right:0;bottom:0;top:0;z-index:20;
+align-items:flex-start;justify-content:center;background:var(--overlay)}
+.spin{margin-top:15vh;width:34px;height:34px;border:3px solid var(--bd);
+border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 `
 
 const jsText = `
@@ -263,6 +269,9 @@ function goVersion(){
   var b=document.querySelector('input[name=vbase]:checked');
   var t=document.querySelector('input[name=vtarget]:checked');
   if(!b||!t)return;
+  var sp=document.getElementById('spinner');
+  if(sp){var h=document.querySelector('header');
+    sp.style.top=(h?h.offsetHeight:0)+'px';sp.style.display='flex';}
   location.assign('/?base='+encodeURIComponent(b.value)+
     '&target='+encodeURIComponent(t.value)+'&t='+encodeURIComponent(PRS_TOKEN));
 }
@@ -677,6 +686,7 @@ func renderPage(ctx *viewContext, token string) string {
 	if ctx.FullBase {
 		selBase = fullBaseRef
 	}
+	b.WriteString("<div id=spinner class=spinner><div class=spin></div></div>")
 	fmt.Fprintf(&b, "</main></div><script>var PRS_TOKEN=%q;"+
 		"var PRS_BASE=%q;var PRS_TARGET=%q;\n%s</script>",
 		token, selBase, ctx.HeadNow, jsText)
