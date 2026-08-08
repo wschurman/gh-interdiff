@@ -60,20 +60,20 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 	}
 
 	// Resolve the base (left) side. The default is the target branch base —
-	// the whole PR. --since-review anchors it at the last review; --since or
-	// the "base" sentinel are explicit. A full-base left side is derived below
-	// once base_now is known.
+	// the whole PR. --since-last-review anchors it at the last review; --base
+	// or the "base" sentinel are explicit. A full-base left side is derived
+	// below once base_now is known.
 	var headT string
 	fullBase := false
 	switch {
-	case opts.since == fullBaseRef:
+	case opts.base == fullBaseRef:
 		fullBase = true
-	case opts.since != "":
-		headT = opts.since
+	case opts.base != "":
+		headT = opts.base
 		if !validSHA(headT) {
 			return nil, fmt.Errorf("invalid base SHA %q", headT)
 		}
-	case opts.sinceReview:
+	case opts.sinceLastReview:
 		headT, err = lastReviewedHead(gh, repo, opts.pr, opts.reviewer)
 		if err != nil {
 			return nil, err
@@ -104,7 +104,7 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 	}
 	if !fullBase && !haveObject(headT) {
 		return nil, fmt.Errorf("%s unavailable; likely orphaned by a force-push. "+
-			"Pass --since with a commit that still exists.", short(headT, 12))
+			"Pass --base with a commit that still exists.", short(headT, 12))
 	}
 
 	baseNow, err := mergeBase(headNow, tref)

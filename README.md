@@ -46,15 +46,15 @@ Requirements: `git` 2.38 or newer, and an authenticated `gh`.
 ## Usage
 
 ```
-gh pr-since                    # review the current branch's PR (whole PR) in a browser
-gh pr-since 123                # review a specific PR
-gh pr-since --since-review     # only what changed since your last review
-gh pr-since --non-interactive  # print the diff to stdout
+gh pr-since                     # review the current branch's PR (whole PR) in a browser
+gh pr-since 123                 # review a specific PR
+gh pr-since --since-last-review # only what changed since your last review
+gh pr-since --non-interactive   # print the diff to stdout
 ```
 
 The PR number is optional; without it, the tool infers the PR from the current
 branch. By default the browser view opens on the whole PR, with a picker to
-switch the base and target to any two versions; `--since-review` opens it on
+switch the base and target to any two versions; `--since-last-review` opens it on
 just the changes since your last review.
 
 See [FEATURES.md](FEATURES.md) for the full feature list, all flags, and the

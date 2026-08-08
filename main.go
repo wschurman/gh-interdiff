@@ -37,32 +37,32 @@ Flags:
   --list-versions     list the PR's version history (heads over time) and exit
   --repo owner/name   repository (default: repo of the current directory; requires <pr>)
   --remote name       git remote to fetch from (default: the remote matching the repo)
-  --since SHA         base version: head SHA to diff from (default: the PR base, i.e. the whole PR)
-  --since-review      anchor the base at your last submitted review instead of the PR base
-  --target SHA        target version: head SHA to diff to (default: the current PR head)
-  --reviewer LOGIN    whose review --since-review uses (default: @me)
-  --exclude GLOB      extra path glob to exclude (repeatable)
-  --port N            port to listen on (default: random)
-  --no-open           do not open a browser
+  --base SHA           base version: head SHA to diff from (default: the PR base, i.e. the whole PR)
+  --since-last-review  anchor the base at your last submitted review instead of the PR base
+  --target SHA         target version: head SHA to diff to (default: the current PR head)
+  --reviewer LOGIN     whose review --since-last-review uses (default: @me)
+  --exclude GLOB       extra path glob to exclude (repeatable)
+  --port N             port to listen on (default: random)
+  --no-open            do not open a browser
 
 By default the diff covers the whole PR (its base branch to the current head).
---since-review starts from your last review; --since and --target select any
-two versions from --list-versions. Every diff cancels base-branch churn.
+--since-last-review starts from your last review; --base and --target select
+any two versions from --list-versions. Every diff cancels base-branch churn.
 
 Requires: git >= 2.38, gh CLI (authenticated).
 `
 
 type options struct {
-	repo        string
-	remote      string
-	since       string
-	sinceReview bool
-	target      string
-	reviewer    string
-	exclude     []string
-	pr          int
-	port        int
-	noOpen      bool
+	repo            string
+	remote          string
+	base            string
+	sinceLastReview bool
+	target          string
+	reviewer        string
+	exclude         []string
+	pr              int
+	port            int
+	noOpen          bool
 }
 
 type stringList []string
@@ -98,10 +98,10 @@ func runReview(args []string) error {
 	fs.BoolVar(&listVers, "list-versions", false, "list the PR's version history and exit")
 	fs.StringVar(&opts.repo, "repo", "", "repository as owner/name")
 	fs.StringVar(&opts.remote, "remote", "", "git remote to fetch from (default: auto-detect)")
-	fs.StringVar(&opts.since, "since", "", "base version head SHA")
-	fs.BoolVar(&opts.sinceReview, "since-review", false, "anchor the base at your last review")
+	fs.StringVar(&opts.base, "base", "", "base version head SHA")
+	fs.BoolVar(&opts.sinceLastReview, "since-last-review", false, "anchor the base at your last review")
 	fs.StringVar(&opts.target, "target", "", "target version head SHA")
-	fs.StringVar(&opts.reviewer, "reviewer", "@me", "whose review --since-review uses")
+	fs.StringVar(&opts.reviewer, "reviewer", "@me", "whose review --since-last-review uses")
 	fs.Var(&excl, "exclude", "extra path glob to exclude (repeatable)")
 	fs.IntVar(&opts.port, "port", 0, "port to listen on")
 	fs.BoolVar(&opts.noOpen, "no-open", false, "do not open a browser")

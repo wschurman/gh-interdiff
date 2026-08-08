@@ -146,7 +146,7 @@ func (s *server) viewFor(base, target string) (*viewContext, error) {
 		return ctx, nil
 	}
 	o := *s.opts
-	o.since, o.target = base, target
+	o.base, o.target = base, target
 	ctx, err := compute(&o, s.gh)
 	if err != nil {
 		return nil, err

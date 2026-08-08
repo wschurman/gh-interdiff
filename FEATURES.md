@@ -17,17 +17,17 @@ When `<pr>` is omitted, the tool infers it from the current branch.
 | `--list-versions` | List the PR's version history (heads over time) and exit. |
 | `--repo owner/name` | Target repository. Requires an explicit `<pr>`. |
 | `--remote name` | Git remote to fetch from. Default: the remote that matches the repository. |
-| `--since SHA` | Base version: the head SHA to diff from. Default: the PR base (the whole PR). |
-| `--since-review` | Anchor the base at your last submitted review instead of the PR base. |
+| `--base SHA` | Base version: the head SHA to diff from. Default: the PR base (the whole PR). |
+| `--since-last-review` | Anchor the base at your last submitted review instead of the PR base. |
 | `--target SHA` | Target version: the head SHA to diff to. Default: the current PR head. |
-| `--reviewer LOGIN` | Whose review `--since-review` uses. Default: `@me`. |
+| `--reviewer LOGIN` | Whose review `--since-last-review` uses. Default: `@me`. |
 | `--exclude GLOB` | Extra path glob to exclude. Repeatable. |
 | `--port N` | Port for the browser view. Default: a random free port. |
 | `--no-open` | Do not open a browser. |
 
 By default the diff covers the whole PR: the target branch base to the current
-head. Pass `--since-review` to start from your most recent submitted review
-instead, or `--since <sha>` to start from a specific past PR head.
+head. Pass `--since-last-review` to start from your most recent submitted review
+instead, or `--base <sha>` to start from a specific past PR head.
 
 ## Choosing versions to diff
 
@@ -43,12 +43,12 @@ last-reviewed version and the latest. Diff any two versions by passing their
 SHAs:
 
 ```
-gh pr-since 123 --since <base-sha> --target <target-sha>
+gh pr-since 123 --base <base-sha> --target <target-sha>
 ```
 
 The diff between the two cancels base-branch churn the same way the default
-"since my last review" view does, so a rebase between the two versions does not
-show up as changes.
+whole-PR view does, so a rebase between the two versions does not show up as
+changes.
 
 In the browser view, the header has a picker button labelled with the current
 selection (for example `v1 → v3`). It opens the same version list in two
@@ -58,10 +58,10 @@ selection, so revisiting one is instant.
 
 A **Base** row at the top of the list selects the target branch base as the
 left side, giving the full PR diff (base branch → target) rather than an
-incremental one. This is the default; on the command line it is `--since base`
+incremental one. This is the default; on the command line it is `--base base`
 (or simply the default). Selecting your last-reviewed version as the base is
 the incremental "since I reviewed" view, available on the CLI as
-`--since-review`.
+`--since-last-review`.
 
 Versions the tool has fetched are pinned under `refs/pr-since/` and stay
 available. A version force-pushed away before the tool ever saw it may be
@@ -126,7 +126,7 @@ comment bodies come from arbitrary PRs, so the tool treats them as untrusted:
 - The tool fetches and pins each PR head it uses under `refs/pr-since/`. This
   keeps a reviewed commit alive in your local repository even after a
   force-push. If a reviewed commit is already gone before the tool ever saw
-  it, pass `--since` with a commit that still exists.
+  it, pass `--base` with a commit that still exists.
 - Fork checkouts work without extra flags. The tool fetches from the remote
   that matches the base repository (for example `upstream`), where the PR's
   refs live.
