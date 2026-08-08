@@ -81,23 +81,22 @@ func cmdServe(opts *options, gh *ghClient) error {
 			srv.allowed[v.SHA] = true
 		}
 	}
-	// Fall back to the two heads we already resolved so the picker still
-	// appears (and can toggle base/target) when the timeline scan came up empty.
+	// Fall back to the review head and the current head so the picker still
+	// appears (Base row plus these) when the timeline scan came up empty.
 	if len(srv.versions) == 0 {
 		var fb []version
-		if ctx.HeadT != "" {
-			fb = append(fb, version{SHA: ctx.HeadT, Label: labelLastReview, Available: haveObject(ctx.HeadT)})
+		if rev, _ := lastReviewedHead(gh, repo, opts.pr, opts.reviewer); rev != "" {
+			fb = append(fb, version{SHA: rev, Label: labelLastReview, Available: haveObject(rev)})
 		}
-		if ctx.HeadNow != "" && ctx.HeadNow != ctx.HeadT {
+		if ctx.HeadNow != "" {
 			fb = append(fb, version{SHA: ctx.HeadNow, Label: labelLatest, Available: haveObject(ctx.HeadNow)})
 		}
-		if len(fb) >= 2 {
-			srv.versions = fb
+		srv.versions = fb
+		for _, v := range fb {
+			srv.allowed[v.SHA] = true
 		}
 	}
-	// Always allow the resolved default endpoints, even if the timeline scan
-	// missed them.
-	srv.allowed[ctx.HeadT] = true
+	// Always allow the current head (the default target).
 	srv.allowed[ctx.HeadNow] = true
 
 	ln, err := net.Listen("tcp", "127.0.0.1:"+fmt.Sprint(opts.port))

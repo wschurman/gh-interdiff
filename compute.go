@@ -59,25 +59,33 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 		return nil, fmt.Errorf("invalid target SHA %q", headNow)
 	}
 
-	// A "base" selection diffs from the target branch base (the full PR); its
-	// left side is derived below once base_now is known.
-	fullBase := opts.since == fullBaseRef
+	// Resolve the base (left) side. The default is the target branch base —
+	// the whole PR. --since-review anchors it at the last review; --since or
+	// the "base" sentinel are explicit. A full-base left side is derived below
+	// once base_now is known.
 	var headT string
-	if !fullBase {
+	fullBase := false
+	switch {
+	case opts.since == fullBaseRef:
+		fullBase = true
+	case opts.since != "":
 		headT = opts.since
-		if headT == "" {
-			headT, err = lastReviewedHead(gh, repo, opts.pr, opts.reviewer)
-			if err != nil {
-				return nil, err
-			}
+		if !validSHA(headT) {
+			return nil, fmt.Errorf("invalid base SHA %q", headT)
+		}
+	case opts.sinceReview:
+		headT, err = lastReviewedHead(gh, repo, opts.pr, opts.reviewer)
+		if err != nil {
+			return nil, err
 		}
 		if headT == "" {
-			return nil, fmt.Errorf("no submitted review by %s on %s#%d; pass --since <sha>",
-				opts.reviewer, repo, opts.pr)
+			return nil, fmt.Errorf("no submitted review by %s on %s#%d", opts.reviewer, repo, opts.pr)
 		}
 		if !validSHA(headT) {
 			return nil, fmt.Errorf("invalid review-time SHA %q", headT)
 		}
+	default:
+		fullBase = true
 	}
 
 	toFetch := []string{headNow}

@@ -17,15 +17,17 @@ When `<pr>` is omitted, the tool infers it from the current branch.
 | `--list-versions` | List the PR's version history (heads over time) and exit. |
 | `--repo owner/name` | Target repository. Requires an explicit `<pr>`. |
 | `--remote name` | Git remote to fetch from. Default: the remote that matches the repository. |
-| `--since SHA` | Base version: the head SHA to diff from. Default: your last submitted review. |
+| `--since SHA` | Base version: the head SHA to diff from. Default: the PR base (the whole PR). |
+| `--since-review` | Anchor the base at your last submitted review instead of the PR base. |
 | `--target SHA` | Target version: the head SHA to diff to. Default: the current PR head. |
-| `--reviewer LOGIN` | Whose last review anchors the diff. Default: `@me`. |
+| `--reviewer LOGIN` | Whose review `--since-review` uses. Default: `@me`. |
 | `--exclude GLOB` | Extra path glob to exclude. Repeatable. |
 | `--port N` | Port for the browser view. Default: a random free port. |
 | `--no-open` | Do not open a browser. |
 
-By default the tool anchors the diff to your most recent submitted review. If
-you have not reviewed the PR, pass `--since <sha>` with a past PR head commit.
+By default the diff covers the whole PR: the target branch base to the current
+head. Pass `--since-review` to start from your most recent submitted review
+instead, or `--since <sha>` to start from a specific past PR head.
 
 ## Choosing versions to diff
 
@@ -56,7 +58,10 @@ selection, so revisiting one is instant.
 
 A **Base** row at the top of the list selects the target branch base as the
 left side, giving the full PR diff (base branch → target) rather than an
-incremental one. On the command line this is `--since base`.
+incremental one. This is the default; on the command line it is `--since base`
+(or simply the default). Selecting your last-reviewed version as the base is
+the incremental "since I reviewed" view, available on the CLI as
+`--since-review`.
 
 Versions the tool has fetched are pinned under `refs/pr-since/` and stay
 available. A version force-pushed away before the tool ever saw it may be

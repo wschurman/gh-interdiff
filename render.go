@@ -514,12 +514,17 @@ func renderPage(ctx *viewContext, token string) string {
 	pr := prURL(ctx.Host, ctx.Repo, ctx.PR)
 	fmt.Fprintf(&b, "<h1><a href=\"%s\" target=_blank rel=noopener>%s</a></h1>",
 		esc(pr), esc(ctx.Title))
+	span := fmt.Sprintf("%s &rarr; %s",
+		commitLink(ctx.Host, ctx.Repo, ctx.HeadT, 12),
+		commitLink(ctx.Host, ctx.Repo, ctx.HeadNow, 12))
+	if ctx.FullBase {
+		span = fmt.Sprintf("full PR &rarr; %s",
+			commitLink(ctx.Host, ctx.Repo, ctx.HeadNow, 12))
+	}
 	fmt.Fprintf(&b, "<div class=meta>"+
 		"<a href=\"%s\" target=_blank rel=noopener>%s#%d</a> &nbsp;|&nbsp; "+
-		"reviewed %s &rarr; now %s &nbsp;|&nbsp; base %s &rarr; %s</div>",
-		esc(pr), esc(ctx.Repo), ctx.PR,
-		commitLink(ctx.Host, ctx.Repo, ctx.HeadT, 12),
-		commitLink(ctx.Host, ctx.Repo, ctx.HeadNow, 12),
+		"%s &nbsp;|&nbsp; branch base %s &rarr; %s</div>",
+		esc(pr), esc(ctx.Repo), ctx.PR, span,
 		commitLink(ctx.Host, ctx.Repo, ctx.BaseT, 12),
 		commitLink(ctx.Host, ctx.Repo, ctx.BaseNow, 12))
 	b.WriteString(renderPicker(ctx))
@@ -544,9 +549,13 @@ func renderPage(ctx *viewContext, token string) string {
 	b.WriteString("</nav><div class=divider id=divider></div><main>")
 
 	if len(ctx.Files) == 0 {
-		fmt.Fprintf(&b, "<div class=empty><b>No substantive changes since your "+
-			"review.</b><br>Rebase onto %s new commit(s) only.</div>",
-			esc(ctx.NewCommits))
+		note := ""
+		if ctx.NewCommits != "" && ctx.NewCommits != "0" {
+			note = fmt.Sprintf("<br>The base moved by %s commit(s), but the "+
+				"content is unchanged.", esc(ctx.NewCommits))
+		}
+		fmt.Fprintf(&b, "<div class=empty><b>No changes between the selected "+
+			"versions.</b>%s</div>", note)
 	}
 
 	for i, f := range ctx.Files {

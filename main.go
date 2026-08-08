@@ -37,29 +37,32 @@ Flags:
   --list-versions     list the PR's version history (heads over time) and exit
   --repo owner/name   repository (default: repo of the current directory; requires <pr>)
   --remote name       git remote to fetch from (default: the remote matching the repo)
-  --since SHA         base version: head SHA to diff from (default: your last submitted review)
+  --since SHA         base version: head SHA to diff from (default: the PR base, i.e. the whole PR)
+  --since-review      anchor the base at your last submitted review instead of the PR base
   --target SHA        target version: head SHA to diff to (default: the current PR head)
-  --reviewer LOGIN    whose last review anchors the diff (default: @me)
+  --reviewer LOGIN    whose review --since-review uses (default: @me)
   --exclude GLOB      extra path glob to exclude (repeatable)
   --port N            port to listen on (default: random)
   --no-open           do not open a browser
 
---since and --target select any two versions from --list-versions; the diff
-between them cancels base-branch churn the same way the default view does.
+By default the diff covers the whole PR (its base branch to the current head).
+--since-review starts from your last review; --since and --target select any
+two versions from --list-versions. Every diff cancels base-branch churn.
 
 Requires: git >= 2.38, gh CLI (authenticated).
 `
 
 type options struct {
-	repo     string
-	remote   string
-	since    string
-	target   string
-	reviewer string
-	exclude  []string
-	pr       int
-	port     int
-	noOpen   bool
+	repo        string
+	remote      string
+	since       string
+	sinceReview bool
+	target      string
+	reviewer    string
+	exclude     []string
+	pr          int
+	port        int
+	noOpen      bool
 }
 
 type stringList []string
@@ -96,8 +99,9 @@ func runReview(args []string) error {
 	fs.StringVar(&opts.repo, "repo", "", "repository as owner/name")
 	fs.StringVar(&opts.remote, "remote", "", "git remote to fetch from (default: auto-detect)")
 	fs.StringVar(&opts.since, "since", "", "base version head SHA")
+	fs.BoolVar(&opts.sinceReview, "since-review", false, "anchor the base at your last review")
 	fs.StringVar(&opts.target, "target", "", "target version head SHA")
-	fs.StringVar(&opts.reviewer, "reviewer", "@me", "whose last review anchors the diff")
+	fs.StringVar(&opts.reviewer, "reviewer", "@me", "whose review --since-review uses")
 	fs.Var(&excl, "exclude", "extra path glob to exclude (repeatable)")
 	fs.IntVar(&opts.port, "port", 0, "port to listen on")
 	fs.BoolVar(&opts.noOpen, "no-open", false, "do not open a browser")
@@ -207,16 +211,19 @@ func cmdDiff(opts *options, gh *ghClient) error {
 		return err
 	}
 	fmt.Printf("%s#%d  %s\n", c.Repo, c.PR, c.Title)
-	fmt.Printf("  reviewed at : %s\n", short(c.HeadT, 12))
-	fmt.Printf("  current head: %s\n", short(c.HeadNow, 12))
-	fmt.Printf("  base moved  : %s -> %s\n", short(c.BaseT, 12), short(c.BaseNow, 12))
+	if c.FullBase {
+		fmt.Printf("  base version: PR base (whole PR)\n")
+	} else {
+		fmt.Printf("  base version: %s\n", short(c.HeadT, 12))
+	}
+	fmt.Printf("  target      : %s\n", short(c.HeadNow, 12))
+	fmt.Printf("  branch base : %s -> %s\n", short(c.BaseT, 12), short(c.BaseNow, 12))
 	if len(c.Conflicts) > 0 {
 		fmt.Printf("  !! conflicts: %s\n", strings.Join(c.Conflicts, ", "))
 	}
 	fmt.Println()
 	if strings.TrimSpace(c.DiffText) == "" {
-		fmt.Printf("No substantive changes since your review "+
-			"(rebase onto %s new commit(s) only).\n", c.NewCommits)
+		fmt.Println("No changes between the selected versions.")
 	} else {
 		os.Stdout.WriteString(c.DiffText)
 	}
