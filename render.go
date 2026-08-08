@@ -519,9 +519,12 @@ func renderPage(ctx *viewContext, token string) string {
 	}
 
 	var b strings.Builder
+	title := fmt.Sprintf("%s#%d", ctx.Repo, ctx.PR)
+	if ctx.Title != "" {
+		title = fmt.Sprintf("%s · %s#%d", ctx.Title, ctx.Repo, ctx.PR)
+	}
 	fmt.Fprintf(&b, "<!doctype html><meta charset=utf-8>"+
-		"<title>%s#%d since review</title>"+
-		"<style>%s</style><header>", esc(ctx.Repo), ctx.PR, cssText)
+		"<title>%s</title><style>%s</style><header>", esc(title), cssText)
 	pr := prURL(ctx.Host, ctx.Repo, ctx.PR)
 	fmt.Fprintf(&b, "<h1><a href=\"%s\" target=_blank rel=noopener>%s</a></h1>",
 		esc(pr), esc(ctx.Title))
