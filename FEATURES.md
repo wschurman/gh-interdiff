@@ -80,6 +80,11 @@ and dark palettes, following your system theme. Highlighting runs on the
 server, so the page still loads no external resources. The PR title, the
 `repo#number` reference, and every commit hash link to GitHub.
 
+The page opens immediately onto a loading view and fills in once the diff is
+computed. When you close the tab, the server exits on its own a few seconds
+later. Pass `--no-open` to keep the server running for manual or scripted use
+instead.
+
 ## File tree sidebar
 
 A sidebar lists the changed files as a collapsible tree, like GitHub. It

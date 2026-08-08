@@ -290,6 +290,9 @@ function goVersion(){
 }
 document.querySelectorAll('input[name=vbase],input[name=vtarget]').forEach(
   function(el){el.addEventListener('change',goVersion);});
+// Hold a request open so the server knows this tab is alive; when the tab
+// closes it drops and the server exits.
+if(window.fetch)fetch('/alive'+location.search,{cache:'no-store'}).catch(function(){});
 (function(){
   var nav=document.querySelector('nav'),dv=document.getElementById('divider');
   if(!nav||!dv)return;
@@ -548,7 +551,9 @@ func renderLoading(repo string, pr int, title string) string {
 	fmt.Fprintf(&b, "<div class=meta>%s#%d &middot; loading the diff&hellip;</div>",
 		esc(repo), pr)
 	b.WriteString("</header><div class=spin style=\"margin:18vh auto\"></div>" +
-		"<script>setTimeout(function(){location.reload()},700)</script>")
+		"<script>if(window.fetch)fetch('/alive'+location.search," +
+		"{cache:'no-store'}).catch(function(){});" +
+		"setTimeout(function(){location.reload()},700)</script>")
 	return b.String()
 }
 

@@ -47,6 +47,10 @@ type server struct {
 	loadPR    int
 	loadTitle string
 
+	// autoExit makes the process exit once the browser we opened is closed.
+	// Set only when we actually opened a browser (not with --no-open).
+	autoExit bool
+
 	// computeMu serializes the git work in compute() (git is not safe to run
 	// concurrently in one repo) WITHOUT holding mu, so status()/selection()
 	// stay responsive and the loading page shows while a compute is running.
@@ -57,7 +61,13 @@ type server struct {
 	ready   bool
 	loadErr error
 	cache   map[[2]string]*viewContext
+	alive   int // open /alive connections (browser tabs)
 }
+
+// aliveGrace is how long the server waits after the last browser tab drops
+// before exiting. It must comfortably exceed the loading page's reload
+// interval and any version-switch navigation so those brief gaps don't quit.
+const aliveGrace = 3 * time.Second
 
 func cmdServe(opts *options, gh *ghClient) error {
 	login, err := gh.currentLogin()
@@ -88,6 +98,7 @@ func cmdServe(opts *options, gh *ghClient) error {
 		loadRepo:  repo,
 		loadPR:    opts.pr,
 		loadTitle: pr.Title,
+		autoExit:  !opts.noOpen,
 	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:"+fmt.Sprint(opts.port))
@@ -99,6 +110,7 @@ func cmdServe(opts *options, gh *ghClient) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", srv.handlePage)
 	mux.HandleFunc("/comment", srv.handleCommentRoute)
+	mux.HandleFunc("/alive", srv.handleAlive)
 
 	url := fmt.Sprintf("http://%s/?t=%s", srv.host, tok)
 	fmt.Printf("%s#%d  %s\n", repo, opts.pr, pr.Title)
@@ -303,6 +315,41 @@ func (s *server) handleCommentRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sendJSON(w, map[string]any{"ok": true, "login": s.login})
+}
+
+// handleAlive holds one request open per browser tab. When the tab closes (or
+// navigates), the connection drops and the request context is cancelled; once
+// the last tab is gone for aliveGrace, the process exits. Disabled (returns at
+// once) when --no-open left the server for manual/headless use.
+func (s *server) handleAlive(w http.ResponseWriter, r *http.Request) {
+	if !s.authorized(w, r) {
+		return
+	}
+	if !s.autoExit {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	s.mu.Lock()
+	s.alive++
+	s.mu.Unlock()
+
+	<-r.Context().Done() // the tab closed or navigated away
+
+	s.mu.Lock()
+	s.alive--
+	gone := s.alive == 0
+	s.mu.Unlock()
+	if gone {
+		time.AfterFunc(aliveGrace, func() {
+			s.mu.Lock()
+			n := s.alive
+			s.mu.Unlock()
+			if n == 0 {
+				fmt.Println("\nbrowser closed; exiting.")
+				os.Exit(0)
+			}
+		})
+	}
 }
 
 func newToken() (string, error) {
