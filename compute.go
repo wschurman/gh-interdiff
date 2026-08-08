@@ -45,9 +45,12 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 		return nil, err
 	}
 	headNow := pr.Head.SHA
+	if opts.target != "" {
+		headNow = opts.target // an explicitly chosen target version
+	}
 	target := pr.Base.Ref
 	if !validSHA(headNow) {
-		return nil, fmt.Errorf("unexpected head SHA %q from the API", headNow)
+		return nil, fmt.Errorf("invalid target SHA %q", headNow)
 	}
 
 	headT := opts.since

@@ -14,9 +14,11 @@ When `<pr>` is omitted, the tool infers it from the current branch.
 | Flag | Description |
 | --- | --- |
 | `--non-interactive` | Print the diff to stdout instead of serving a page. |
+| `--list-versions` | List the PR's version history (heads over time) and exit. |
 | `--repo owner/name` | Target repository. Requires an explicit `<pr>`. |
 | `--remote name` | Git remote to fetch from. Default: the remote that matches the repository. |
-| `--since SHA` | Head SHA at review time. Default: your last submitted review. |
+| `--since SHA` | Base version: the head SHA to diff from. Default: your last submitted review. |
+| `--target SHA` | Target version: the head SHA to diff to. Default: the current PR head. |
 | `--reviewer LOGIN` | Whose last review anchors the diff. Default: `@me`. |
 | `--exclude GLOB` | Extra path glob to exclude. Repeatable. |
 | `--port N` | Port for the browser view. Default: a random free port. |
@@ -24,6 +26,31 @@ When `<pr>` is omitted, the tool infers it from the current branch.
 
 By default the tool anchors the diff to your most recent submitted review. If
 you have not reviewed the PR, pass `--since <sha>` with a past PR head commit.
+
+## Choosing versions to diff
+
+A PR's head moves every time the author pushes — a new commit, a rebase, an
+amend, or a force-push. Each of those heads is a "version". List them with:
+
+```
+gh pr-since 123 --list-versions
+```
+
+The list is reconstructed from the GitHub timeline (oldest first), marking your
+last-reviewed version and the latest. Diff any two versions by passing their
+SHAs:
+
+```
+gh pr-since 123 --since <base-sha> --target <target-sha>
+```
+
+The diff between the two cancels base-branch churn the same way the default
+"since my last review" view does, so a rebase between the two versions does not
+show up as changes.
+
+Versions the tool has fetched are pinned under `refs/pr-since/` and stay
+available. A version force-pushed away before the tool ever saw it may be
+listed as `[unavailable]`; GitHub may have garbage-collected the commit.
 
 The tool excludes common generated and lock files by default (for example
 `package-lock.json`, `*.lock`, `go.sum`, `*.pb.go`). Use `--exclude` to add

@@ -13,6 +13,7 @@ import (
 
 type ghClient struct {
 	rest  *api.RESTClient
+	gql   *api.GraphQLClient
 	login string
 }
 
@@ -21,7 +22,11 @@ func newGHClient() (*ghClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ghClient{rest: rest}, nil
+	gql, err := api.DefaultGraphQLClient()
+	if err != nil {
+		return nil, err
+	}
+	return &ghClient{rest: rest, gql: gql}, nil
 }
 
 func (g *ghClient) currentLogin() (string, error) {

@@ -34,13 +34,18 @@ When <pr> is omitted, it is inferred from the current branch.
 
 Flags:
   --non-interactive   print the incremental diff to stdout instead of serving
+  --list-versions     list the PR's version history (heads over time) and exit
   --repo owner/name   repository (default: repo of the current directory; requires <pr>)
   --remote name       git remote to fetch from (default: the remote matching the repo)
-  --since SHA         head SHA at review time (default: your last submitted review)
+  --since SHA         base version: head SHA to diff from (default: your last submitted review)
+  --target SHA        target version: head SHA to diff to (default: the current PR head)
   --reviewer LOGIN    whose last review anchors the diff (default: @me)
   --exclude GLOB      extra path glob to exclude (repeatable)
   --port N            port to listen on (default: random)
   --no-open           do not open a browser
+
+--since and --target select any two versions from --list-versions; the diff
+between them cancels base-branch churn the same way the default view does.
 
 Requires: git >= 2.38, gh CLI (authenticated).
 `
@@ -49,6 +54,7 @@ type options struct {
 	repo     string
 	remote   string
 	since    string
+	target   string
 	reviewer string
 	exclude  []string
 	pr       int
@@ -84,11 +90,13 @@ func runReview(args []string) error {
 	fs := flag.NewFlagSet("pr-since", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Print(usageText) }
 	var excl stringList
-	var nonInteractive bool
+	var nonInteractive, listVers bool
 	fs.BoolVar(&nonInteractive, "non-interactive", false, "print the diff to stdout")
+	fs.BoolVar(&listVers, "list-versions", false, "list the PR's version history and exit")
 	fs.StringVar(&opts.repo, "repo", "", "repository as owner/name")
 	fs.StringVar(&opts.remote, "remote", "", "git remote to fetch from (default: auto-detect)")
-	fs.StringVar(&opts.since, "since", "", "head SHA at review time")
+	fs.StringVar(&opts.since, "since", "", "base version head SHA")
+	fs.StringVar(&opts.target, "target", "", "target version head SHA")
 	fs.StringVar(&opts.reviewer, "reviewer", "@me", "whose last review anchors the diff")
 	fs.Var(&excl, "exclude", "extra path glob to exclude (repeatable)")
 	fs.IntVar(&opts.port, "port", 0, "port to listen on")
@@ -107,10 +115,14 @@ func runReview(args []string) error {
 	if err != nil {
 		return err
 	}
-	if nonInteractive {
+	switch {
+	case listVers:
+		return cmdListVersions(opts, ghc)
+	case nonInteractive:
 		return cmdDiff(opts, ghc)
+	default:
+		return cmdServe(opts, ghc)
 	}
-	return cmdServe(opts, ghc)
 }
 
 // resolvePRNumber takes the PR number from the positional arguments, or
