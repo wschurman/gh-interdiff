@@ -63,6 +63,7 @@ func TestRenderHighlightsCode(t *testing.T) {
 
 func TestThreadRowBadgeLink(t *testing.T) {
 	c := &comment{
+		placeSide: "old", placeLine: 10,
 		badge: &badge{kind: "outdated", origPath: "a.go", origLine: 10,
 			commitID: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"},
 	}
@@ -74,8 +75,11 @@ func TestThreadRowBadgeLink(t *testing.T) {
 	if !strings.Contains(row, ">eeeeeee</a>") {
 		t.Errorf("badge link text should be the short sha:\n%s", row)
 	}
-	if !strings.Contains(row, "cm out") {
+	if !strings.Contains(row, "cthread out") {
 		t.Errorf("outdated thread row should carry the out class:\n%s", row)
+	}
+	if !strings.Contains(row, "Comment on line L10") {
+		t.Errorf("inline thread should show the GitHub-style line ref:\n%s", row)
 	}
 }
 

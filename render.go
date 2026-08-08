@@ -129,15 +129,9 @@ tr.hh td{background:var(--sub);color:var(--mut);padding:2px 8px}
 tr.can td.c{cursor:pointer}
 tr.can:hover td.n:last-of-type::after{content:"+";color:var(--acc);
 font-weight:700;margin-left:4px}
-.cm{background:var(--sub);border-top:1px solid var(--bd);
-border-bottom:1px solid var(--bd);padding:10px 14px;font-family:inherit}
-.cm .who{font-weight:600;font-size:12px}
-.cm .st{font-weight:400;color:var(--mut);font-size:11px}
-.cm.out{background:var(--bg);border-left:3px solid var(--delb)}
 .pill{display:inline-block;font-size:10px;font-weight:600;padding:1px 6px;
 border-radius:20px;background:var(--delb);color:var(--fg);
 text-transform:uppercase;letter-spacing:.4px;vertical-align:1px}
-.cm .body{white-space:pre-wrap;font-size:13px;margin-top:4px}
 .box{padding:10px 14px;background:var(--sub);border-top:1px solid var(--bd)}
 textarea{width:100%;min-height:70px;font:13px/1.5 inherit;padding:8px;
 border:1px solid var(--bd);border-radius:6px;background:var(--bg);
@@ -147,21 +141,39 @@ border:1px solid var(--bd);background:var(--bg);color:var(--fg)}
 button.p{background:var(--acc);color:#fff;border-color:transparent}
 .margin{border:1px solid var(--bd);border-radius:6px;padding:12px 16px;
 margin-bottom:16px;background:var(--sub)}
+.margin .thread{margin-top:8px}
 .fthreads{padding:12px;background:var(--sub);border-bottom:1px solid var(--bd);
 display:flex;flex-direction:column;gap:10px}
-.thread{border:1px solid var(--bd);border-radius:6px;background:var(--bg);
-overflow:hidden}
-.thread.out{border-color:var(--delb)}
-.thead{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 12px;
-background:var(--sub);border-bottom:1px solid var(--bd);font-size:12px}
-.tlabel{font-weight:600}
-.tbody{padding:2px 0}
-.tbody .who,.margin .who{padding:8px 12px 0}
-.tbody .body,.margin .body{padding:0 12px 8px;white-space:pre-wrap;
-font-size:13px;margin-top:2px}
-.tbody .who:not(:first-child){border-top:1px solid var(--bd);margin-top:4px;
-padding-top:8px}
-.margin .thread{margin-top:8px}
+/* A conversation card: the inline .cthread and the standalone .thread share
+   the same header + body + comment styling. */
+.cmwrap{padding:8px 14px;background:var(--sub);border-top:1px solid var(--bd);
+border-bottom:1px solid var(--bd)}
+.cthread,.thread{border:1px solid var(--bd);border-radius:6px;
+background:var(--bg);overflow:hidden;font:13px/1.5 -apple-system,
+BlinkMacSystemFont,"Segoe UI",sans-serif}
+.cthread[open]{}
+.cthread.out,.thread.out{border-color:var(--delb)}
+.chead,.thead{display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+padding:8px 12px;background:var(--sub);border-bottom:1px solid var(--bd);
+font-size:12px;color:var(--mut)}
+.chead{cursor:pointer;list-style:none}
+.chead::-webkit-details-marker{display:none}
+.chead::before{content:"";width:12px;height:12px;flex:0 0 auto;
+background:currentColor;-webkit-mask:var(--chev) center/12px no-repeat;
+mask:var(--chev) center/12px no-repeat;transform:rotate(-90deg);
+transition:transform .12s}
+.cthread[open] .chead::before{transform:rotate(0)}
+.tlabel{font-weight:600;color:var(--fg)}
+.cbody{background:var(--bg)}
+.comment{display:flex;gap:8px;padding:10px 12px}
+.comment+.comment{border-top:1px solid var(--bd)}
+.avatar{width:20px;height:20px;border-radius:50%;flex:0 0 auto;
+display:inline-flex;align-items:center;justify-content:center;
+background:hsl(var(--h) 55% 45%);color:#fff;font-size:11px;font-weight:600}
+.cmain{flex:1;min-width:0}
+.cwho{font-weight:600;font-size:13px}
+.cwho .st{font-weight:400;color:var(--mut);font-size:12px;margin-left:4px}
+.ctext{white-space:pre-wrap;word-break:break-word;font-size:13px;margin-top:2px}
 .empty{padding:40px;text-align:center;color:var(--mut)}
 `
 
@@ -259,34 +271,67 @@ func threadTag(root *comment, host, repo string) (outdated bool, tag string) {
 		"%s:%d @ %s</span>", esc(root.badge.origPath), root.badge.origLine, link)
 }
 
-// commentBlocks renders each comment's author, time, and body. firstSuffix is
-// appended to the first comment's author line (used to attach the inline
-// badge).
-func commentBlocks(t *thread, firstSuffix string) string {
+// avatar renders a small monogram stand-in for a user's avatar (external
+// images are blocked by the CSP). The hue is derived from the login so a given
+// user is always the same color.
+func avatar(login string) string {
+	ch := "?"
+	if login != "" {
+		ch = strings.ToUpper(string([]rune(login)[:1]))
+	}
+	h := 0
+	for _, r := range login {
+		h = (h*31 + int(r)) % 360
+	}
+	return fmt.Sprintf("<span class=avatar style=\"--h:%d\">%s</span>", h, esc(ch))
+}
+
+// commentCard renders one comment: avatar, author, relative time, body.
+func commentCard(c *comment) string {
+	when := ""
+	if w := humanizeTime(c.CreatedAt); w != "" {
+		when = fmt.Sprintf(" <span class=st>%s</span>", esc(w))
+	}
+	return fmt.Sprintf("<div class=comment>%s<div class=cmain>"+
+		"<div class=cwho>%s%s</div><div class=ctext>%s</div></div></div>",
+		avatar(c.User.Login), esc(c.User.Login), when, esc(c.Body))
+}
+
+func commentBlocks(t *thread) string {
 	var s strings.Builder
-	for i, c := range t.comments {
-		who := esc(c.User.Login)
-		if i == 0 {
-			who += firstSuffix
-		}
-		if when := humanizeTime(c.CreatedAt); when != "" {
-			who += fmt.Sprintf(" <span class=st>&middot; %s</span>", esc(when))
-		}
-		fmt.Fprintf(&s, "<div class=who>%s</div><div class=body>%s</div>",
-			who, esc(c.Body))
+	for _, c := range t.comments {
+		s.WriteString(commentCard(c))
 	}
 	return s.String()
 }
 
-// threadRow renders an inline thread as one diff table row.
+// lineRef is the GitHub-style anchor label for a thread's root, e.g. "R4365"
+// for a right-side line or "L120" for a left-side one.
+func lineRef(c *comment) string {
+	side := "R"
+	if c.placeSide == "old" {
+		side = "L"
+	}
+	line := c.placeLine
+	if line == 0 && c.Line != nil {
+		line = *c.Line
+	}
+	return fmt.Sprintf("%s%d", side, line)
+}
+
+// threadRow renders an inline thread as one diff table row: a collapsible,
+// bordered card styled like GitHub's inline conversation.
 func threadRow(t *thread, host, repo string) string {
 	outdated, tag := threadTag(t.root, host, repo)
-	cls := "cm"
+	cls := "cthread"
 	if outdated {
-		cls = "cm out"
+		cls += " out"
 	}
-	return fmt.Sprintf("<tr><td colspan=3 class='%s'>%s</td></tr>",
-		cls, commentBlocks(t, tag))
+	return fmt.Sprintf("<tr><td colspan=3 class=cmwrap>"+
+		"<details class='%s' open><summary class=chead>"+
+		"<span class=tlabel>Comment on line %s</span>%s</summary>"+
+		"<div class=cbody>%s</div></details></td></tr>",
+		cls, esc(lineRef(t.root)), tag, commentBlocks(t))
 }
 
 // threadBox renders a thread as a standalone card, used above a file's code
@@ -309,8 +354,8 @@ func threadBox(t *thread, host, repo string, showPath bool) string {
 	}
 	return fmt.Sprintf("<div class='%s'><div class=thead>%s"+
 		"<span class=tlabel>Thread on %s</span>%s</div>"+
-		"<div class=tbody>%s</div></div>",
-		cls, path, esc(loc), tag, commentBlocks(t, ""))
+		"<div class=cbody>%s</div></div>",
+		cls, path, esc(loc), tag, commentBlocks(t))
 }
 
 // humanizeTime turns an RFC3339 timestamp into a short relative label. It
