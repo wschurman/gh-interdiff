@@ -111,6 +111,24 @@ func TestRenderPicker(t *testing.T) {
 	if !strings.Contains(html, "your last review") || !strings.Contains(html, "latest") {
 		t.Error("version markers should render")
 	}
+	// The button labels the selection by version number (v2 = HeadT, v3 = HeadNow).
+	if !strings.Contains(html, "v2 &rarr; v3") {
+		t.Errorf("button should show selected version numbers:\n%s", "button label missing")
+	}
+	// A selectable Base row (full PR) is present.
+	if !strings.Contains(html, `name=vbase value="base"`) {
+		t.Error("a selectable Base row should be present")
+	}
+
+	// When FullBase is set, the button reads "Base" and the Base radio checks.
+	ctx.FullBase = true
+	fb := renderPage(ctx, "tok")
+	if !strings.Contains(fb, "Base &rarr; v3") {
+		t.Errorf("full-base button should read 'Base -> v3':\n%s", "full-base button label missing")
+	}
+	if !strings.Contains(fb, `name=vbase value="base" checked`) {
+		t.Error("Base radio should be checked in full-base view")
+	}
 	// No picker element when there are no versions (the CSS class always
 	// appears in the stylesheet, so check for the element).
 	if strings.Contains(renderPage(&viewContext{Repo: "o/r", PR: 1}, "tok"), "class=vpick") {

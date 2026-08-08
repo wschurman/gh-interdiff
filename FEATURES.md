@@ -48,10 +48,15 @@ The diff between the two cancels base-branch churn the same way the default
 "since my last review" view does, so a rebase between the two versions does not
 show up as changes.
 
-In the browser view, the header has a **Base → Target** picker with the same
-version list in two columns. Choose a base (left) and a target (right) and the
+In the browser view, the header has a picker button labelled with the current
+selection (for example `v1 → v3`). It opens the same version list in two
+columns — base (left) and target (right). Choose a base and a target and the
 page reloads showing that diff. The server recomputes and caches each
 selection, so revisiting one is instant.
+
+A **Base** row at the top of the list selects the target branch base as the
+left side, giving the full PR diff (base branch → target) rather than an
+incremental one. On the command line this is `--since base`.
 
 Versions the tool has fetched are pinned under `refs/pr-since/` and stay
 available. A version force-pushed away before the tool ever saw it may be

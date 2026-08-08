@@ -113,6 +113,16 @@ func TestSelectionValidatesVersions(t *testing.T) {
 	if _, _, err := s.selection(r); err == nil {
 		t.Error("an unknown target version must be rejected")
 	}
+	// The "base" sentinel is allowed as a base (full PR)...
+	r = httptest.NewRequest(http.MethodGet, "/?base=base&target=aaa", nil)
+	if b, _, err := s.selection(r); err != nil || b != "base" {
+		t.Errorf("the base sentinel should be allowed, got %q %v", b, err)
+	}
+	// ...but not as a target.
+	r = httptest.NewRequest(http.MethodGet, "/?base=aaa&target=base", nil)
+	if _, _, err := s.selection(r); err == nil {
+		t.Error("the base sentinel must not be allowed as a target")
+	}
 }
 
 // TestViewForReattachesVersions guards the startup-ordering bug where the

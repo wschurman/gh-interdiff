@@ -421,15 +421,42 @@ func humanizeTime(iso string) string {
 // renderPicker draws the base/target version selector, mirroring Graphite's
 // two-column chooser. The current base is ctx.HeadT, the current target is
 // ctx.HeadNow. Selecting reloads the page with ?base=&target=.
+// versionName maps a head SHA to its "vN" label, falling back to a short SHA.
+func versionName(ctx *viewContext, sha string) string {
+	for i, v := range ctx.Versions {
+		if v.SHA == sha {
+			return fmt.Sprintf("v%d", i+1)
+		}
+	}
+	return short(sha, 7)
+}
+
 func renderPicker(ctx *viewContext) string {
 	if len(ctx.Versions) == 0 {
 		return ""
 	}
+	baseName := "Base"
+	if !ctx.FullBase {
+		baseName = versionName(ctx, ctx.HeadT)
+	}
+	targetName := versionName(ctx, ctx.HeadNow)
+
 	var b strings.Builder
 	fmt.Fprintf(&b, "<details class=vpick><summary class=vbtn>"+
-		"Base %s &rarr; Target %s <span class=st>&#9662;</span></summary>"+
+		"%s &rarr; %s <span class=st>&#9662;</span></summary>"+
 		"<div class=vmenu><div class=vhead><span>B</span><span>T</span>"+
-		"<span>version</span></div>", esc(short(ctx.HeadT, 7)), esc(short(ctx.HeadNow, 7)))
+		"<span>version</span></div>", esc(baseName), esc(targetName))
+
+	// A "Base" row at the top diffs the whole PR. It can only be a base.
+	baseChk := ""
+	if ctx.FullBase {
+		baseChk = " checked"
+	}
+	fmt.Fprintf(&b, "<label class=vrow>"+
+		"<input type=radio name=vbase value=\"%s\"%s><span></span>"+
+		"<span class=vlabel>Base <span class=st>full PR</span></span></label>",
+		fullBaseRef, baseChk)
+
 	for i, v := range ctx.Versions {
 		rowCls := "vrow"
 		dis := ""
@@ -438,7 +465,7 @@ func renderPicker(ctx *viewContext) string {
 			dis = " disabled"
 		}
 		baseChk, targetChk := "", ""
-		if v.SHA == ctx.HeadT {
+		if !ctx.FullBase && v.SHA == ctx.HeadT {
 			baseChk = " checked"
 		}
 		if v.SHA == ctx.HeadNow {
@@ -628,9 +655,14 @@ func renderPage(ctx *viewContext, token string) string {
 	}
 
 	// token is a server-generated hex string, so it is a safe JS string
-	// literal on its own. Base/target are validated SHAs.
+	// literal on its own. Base/target are validated SHAs (or the "base"
+	// sentinel), echoed back on the comment POST so it targets this view.
+	selBase := ctx.HeadT
+	if ctx.FullBase {
+		selBase = fullBaseRef
+	}
 	fmt.Fprintf(&b, "</main></div><script>var PRS_TOKEN=%q;"+
 		"var PRS_BASE=%q;var PRS_TARGET=%q;\n%s</script>",
-		token, ctx.HeadT, ctx.HeadNow, jsText)
+		token, selBase, ctx.HeadNow, jsText)
 	return b.String()
 }

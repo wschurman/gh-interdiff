@@ -15,6 +15,10 @@ var defaultExcludes = []string{
 	"*.snap", "*.generated.*", "*.pb.go", "*_pb2.py",
 }
 
+// fullBaseRef is the sentinel base selection meaning "the target branch base",
+// which yields the full PR diff rather than an incremental one.
+const fullBaseRef = "base"
+
 type viewContext struct {
 	Repo          string
 	Host          string
@@ -33,6 +37,7 @@ type viewContext struct {
 	Counts        []int
 	NewCommits    string
 	Versions      []version // for the browser view's version picker
+	FullBase      bool      // base side is the target branch base (full PR)
 }
 
 func compute(opts *options, gh *ghClient) (*viewContext, error) {
@@ -54,22 +59,32 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 		return nil, fmt.Errorf("invalid target SHA %q", headNow)
 	}
 
-	headT := opts.since
-	if headT == "" {
-		headT, err = lastReviewedHead(gh, repo, opts.pr, opts.reviewer)
-		if err != nil {
-			return nil, err
+	// A "base" selection diffs from the target branch base (the full PR); its
+	// left side is derived below once base_now is known.
+	fullBase := opts.since == fullBaseRef
+	var headT string
+	if !fullBase {
+		headT = opts.since
+		if headT == "" {
+			headT, err = lastReviewedHead(gh, repo, opts.pr, opts.reviewer)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if headT == "" {
+			return nil, fmt.Errorf("no submitted review by %s on %s#%d; pass --since <sha>",
+				opts.reviewer, repo, opts.pr)
+		}
+		if !validSHA(headT) {
+			return nil, fmt.Errorf("invalid review-time SHA %q", headT)
 		}
 	}
-	if headT == "" {
-		return nil, fmt.Errorf("no submitted review by %s on %s#%d; pass --since <sha>",
-			opts.reviewer, repo, opts.pr)
-	}
-	if !validSHA(headT) {
-		return nil, fmt.Errorf("invalid review-time SHA %q", headT)
-	}
 
-	if err := fetchShas(remote, opts.pr, []string{headT, headNow}); err != nil {
+	toFetch := []string{headNow}
+	if !fullBase {
+		toFetch = append(toFetch, headT)
+	}
+	if err := fetchShas(remote, opts.pr, toFetch); err != nil {
 		return nil, err
 	}
 	// --end-of-options guards against a base ref name that begins with "-".
@@ -79,16 +94,21 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 		return nil, fmt.Errorf("could not resolve %s; fetching %q from %q failed",
 			tref, target, remote)
 	}
-	if !haveObject(headT) {
+	if !fullBase && !haveObject(headT) {
 		return nil, fmt.Errorf("%s unavailable; likely orphaned by a force-push. "+
 			"Pass --since with a commit that still exists.", short(headT, 12))
 	}
 
-	baseT, err := mergeBase(headT, tref)
+	baseNow, err := mergeBase(headNow, tref)
 	if err != nil {
 		return nil, err
 	}
-	baseNow, err := mergeBase(headNow, tref)
+	if fullBase {
+		// Diff from the target branch base: normalizing base_now onto itself is
+		// a no-op, so the final diff is base_now..head_now — the whole PR.
+		headT = baseNow
+	}
+	baseT, err := mergeBase(headT, tref)
 	if err != nil {
 		return nil, err
 	}
@@ -143,6 +163,7 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 		InlineThreads: inline, FileThreads: byFile, MarginThreads: margin,
 		Counts:     counts,
 		NewCommits: strings.TrimSpace(nc),
+		FullBase:   fullBase,
 	}, nil
 }
 

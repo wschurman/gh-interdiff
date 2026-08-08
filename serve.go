@@ -161,16 +161,23 @@ func (s *server) viewFor(base, target string) (*viewContext, error) {
 }
 
 // selection reads and validates the base/target query parameters. Empty
-// (the default view) is always allowed; a named SHA must be a known version.
+// (the default view) is always allowed; the base may also be the "base"
+// sentinel (full PR); any other value must be a known version SHA. The target
+// is always a head, never the sentinel.
 func (s *server) selection(r *http.Request) (base, target string, err error) {
 	q := r.URL.Query()
 	base, target = q.Get("base"), q.Get("target")
-	for _, sha := range []string{base, target} {
-		if sha != "" && !s.allowed[sha] {
-			return "", "", fmt.Errorf("unknown version %q", sha)
-		}
+	if !s.baseAllowed(base) {
+		return "", "", fmt.Errorf("unknown base version %q", base)
+	}
+	if target != "" && !s.allowed[target] {
+		return "", "", fmt.Errorf("unknown target version %q", target)
 	}
 	return base, target, nil
+}
+
+func (s *server) baseAllowed(base string) bool {
+	return base == "" || base == fullBaseRef || s.allowed[base]
 }
 
 func (s *server) handlePage(w http.ResponseWriter, r *http.Request) {
@@ -271,7 +278,7 @@ func (s *server) handleComment(r *http.Request) error {
 	}
 	// Resolve the view the comment was written against so it is validated and
 	// posted against the correct target head.
-	if (d.Base != "" && !s.allowed[d.Base]) || (d.Target != "" && !s.allowed[d.Target]) {
+	if !s.baseAllowed(d.Base) || (d.Target != "" && !s.allowed[d.Target]) {
 		return fmt.Errorf("unknown version")
 	}
 	ctx, err := s.viewFor(d.Base, d.Target)
