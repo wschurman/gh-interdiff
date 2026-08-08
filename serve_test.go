@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -128,6 +129,40 @@ func TestSelectionValidatesVersions(t *testing.T) {
 // TestViewForReattachesVersions guards the startup-ordering bug where the
 // default view is cached before versions are enumerated, leaving the picker
 // empty. viewFor must attach the current version list even on a cache hit.
+// TestServerConcurrentWarmup exercises the shared-state accesses that the
+// background warmup and request handlers race on: reads via viewFor (cache
+// hit), status, and the allowed set, concurrent with warmup-style writes. It
+// is meaningful under `go test -race`.
+func TestServerConcurrentWarmup(t *testing.T) {
+	s := testServer() // primes cache[{"",""}]
+	var wg sync.WaitGroup
+
+	wg.Add(1)
+	go func() { // simulate warmup populating shared state under the lock
+		defer wg.Done()
+		for i := 0; i < 5000; i++ {
+			s.mu.Lock()
+			s.versions = []version{{SHA: "aaa", Label: labelLatest}}
+			s.allowed["aaa"] = true
+			s.ready = true
+			s.mu.Unlock()
+		}
+	}()
+	for r := 0; r < 4; r++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 3000; i++ {
+				s.viewFor("", "") // cache hit -> withVersions reads s.versions
+				s.status()
+				s.allowedSHA("aaa")
+				s.baseAllowed("")
+			}
+		}()
+	}
+	wg.Wait()
+}
+
 func TestViewForReattachesVersions(t *testing.T) {
 	s := testServer()
 	cached := s.cache[[2]string{"", ""}] // primed by testServer, no Versions

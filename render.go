@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"html"
 	"strconv"
@@ -525,16 +526,15 @@ func pageTitle(repo string, pr int, title string) string {
 	return fmt.Sprintf("%s#%d", repo, pr)
 }
 
-// pageHead writes the doctype, favicon, title, style, and opening header with
-// the PR heading — the shell shared by the real, loading, and error pages.
+// pageHead writes the doctype, favicon, title, style, and the opening <header>
+// tag — the shell shared by the real, loading, and error pages. It does not
+// emit the <h1>, since the real page's heading is a link while the others are
+// plain text.
 func pageHead(b *strings.Builder, repo string, pr int, title string) {
 	b.WriteString("<!doctype html><meta charset=utf-8>")
 	b.WriteString(faviconLink)
 	fmt.Fprintf(b, "<title>%s</title><style>%s</style><header>",
 		esc(pageTitle(repo, pr, title)), cssText)
-	if title != "" {
-		fmt.Fprintf(b, "<h1>%s</h1>", esc(title))
-	}
 }
 
 // renderLoading is served while the background warmup computes the default
@@ -542,6 +542,9 @@ func pageHead(b *strings.Builder, repo string, pr int, title string) {
 func renderLoading(repo string, pr int, title string) string {
 	var b strings.Builder
 	pageHead(&b, repo, pr, title)
+	if title != "" {
+		fmt.Fprintf(&b, "<h1>%s</h1>", esc(title))
+	}
 	fmt.Fprintf(&b, "<div class=meta>%s#%d &middot; loading the diff&hellip;</div>",
 		esc(repo), pr)
 	b.WriteString("</header><div class=spin style=\"margin:18vh auto\"></div>" +
@@ -553,6 +556,9 @@ func renderLoading(repo string, pr int, title string) string {
 func renderError(repo string, pr int, title, msg string) string {
 	var b strings.Builder
 	pageHead(&b, repo, pr, title)
+	if title != "" {
+		fmt.Fprintf(&b, "<h1>%s</h1>", esc(title))
+	}
 	fmt.Fprintf(&b, "<div class=meta>%s#%d</div></header>", esc(repo), pr)
 	fmt.Fprintf(&b, "<div class=wrap><div class=warn><b>Could not build the diff.</b>"+
 		"<br>%s</div></div>", esc(msg))
@@ -572,10 +578,7 @@ func renderPage(ctx *viewContext, token string) string {
 	}
 
 	var b strings.Builder
-	b.WriteString("<!doctype html><meta charset=utf-8>")
-	b.WriteString(faviconLink)
-	fmt.Fprintf(&b, "<title>%s</title>", esc(pageTitle(ctx.Repo, ctx.PR, ctx.Title)))
-	fmt.Fprintf(&b, "<style>%s</style><header>", cssText)
+	pageHead(&b, ctx.Repo, ctx.PR, ctx.Title)
 	pr := prURL(ctx.Host, ctx.Repo, ctx.PR)
 	fmt.Fprintf(&b, "<h1><a href=\"%s\" target=_blank rel=noopener>%s</a></h1>",
 		esc(pr), esc(ctx.Title))
@@ -735,16 +738,24 @@ func renderPage(ctx *viewContext, token string) string {
 		b.WriteString("</div>")
 	}
 
-	// token is a server-generated hex string, so it is a safe JS string
-	// literal on its own. Base/target are validated SHAs (or the "base"
-	// sentinel), echoed back on the comment POST so it targets this view.
+	// These are server hex / validated SHAs / the "base" sentinel today, but
+	// emit them as JSON literals so the script cannot break out even if a
+	// future change let an unvalidated value through.
 	selBase := ctx.HeadT
 	if ctx.FullBase {
 		selBase = fullBaseRef
 	}
 	b.WriteString("<div id=spinner class=spinner><div class=spin></div></div>")
-	fmt.Fprintf(&b, "</main></div><script>var IDIFF_TOKEN=%q;"+
-		"var IDIFF_BASE=%q;var IDIFF_TARGET=%q;\n%s</script>",
-		token, selBase, ctx.HeadNow, jsText)
+	fmt.Fprintf(&b, "</main></div><script>var IDIFF_TOKEN=%s;"+
+		"var IDIFF_BASE=%s;var IDIFF_TARGET=%s;\n%s</script>",
+		jsString(token), jsString(selBase), jsString(ctx.HeadNow), jsText)
 	return b.String()
+}
+
+// jsString renders s as a safe JS string literal. encoding/json escapes "<",
+// ">", and "&" to \uXXXX by default, so a value containing "</script>" cannot
+// close the block.
+func jsString(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
 }

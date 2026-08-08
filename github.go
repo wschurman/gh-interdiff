@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/cli/go-gh/v2/pkg/api"
 	"github.com/cli/go-gh/v2/pkg/repository"
@@ -15,6 +16,9 @@ type ghClient struct {
 	rest  *api.RESTClient
 	gql   *api.GraphQLClient
 	login string
+
+	prMu    sync.Mutex
+	prCache map[string]*prInfo
 }
 
 func newGHClient() (*ghClient, error) {
@@ -84,15 +88,31 @@ type prInfo struct {
 	} `json:"base"`
 }
 
+// fetchPR returns PR metadata, memoized per (repo, pr) so the startup
+// prefetch and the later compute do not fetch the same PR twice.
 func fetchPR(g *ghClient, repo string, pr int) (*prInfo, error) {
+	key := fmt.Sprintf("%s#%d", repo, pr)
+	g.prMu.Lock()
+	if info, ok := g.prCache[key]; ok {
+		g.prMu.Unlock()
+		return info, nil
+	}
+	g.prMu.Unlock()
+
 	var info prInfo
 	path := fmt.Sprintf("repos/%s/pulls/%d", repo, pr)
 	dbg("GET %s", path)
-	err := g.rest.Get(path, &info)
-	if err != nil {
+	if err := g.rest.Get(path, &info); err != nil {
 		return nil, err
 	}
 	dbg("PR #%d: head=%s base=%s title=%q", pr, short(info.Head.SHA, 12), info.Base.Ref, info.Title)
+
+	g.prMu.Lock()
+	if g.prCache == nil {
+		g.prCache = map[string]*prInfo{}
+	}
+	g.prCache[key] = &info
+	g.prMu.Unlock()
 	return &info, nil
 }
 

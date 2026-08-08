@@ -151,6 +151,12 @@ func incrementalDiff(tree, headNow string, globExcludes, litExcludes []string) (
 }
 
 func pinRef(sha string, pr int) error {
+	// The ref name embeds sha; require it to be a plain object name so it
+	// cannot inject ref-path components (defense in depth — callers pass real
+	// commit SHAs).
+	if !validSHA(sha) {
+		return nil
+	}
 	_, err := git("update-ref", fmt.Sprintf("%s/%d/%s", refNS, pr, sha), sha)
 	return err
 }

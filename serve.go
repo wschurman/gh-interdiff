@@ -41,16 +41,22 @@ type server struct {
 	versions []version
 	allowed  map[string]bool // SHAs a request may select as base/target
 
-	// Loading state: the default view and version list are computed in the
-	// background so the browser can open at once. Guarded by mu.
+	// loadRepo/loadPR/loadTitle are set once before serving starts and then
+	// only read, so they need no lock.
 	loadRepo  string
 	loadPR    int
 	loadTitle string
-	ready     bool
-	loadErr   error
 
-	mu    sync.Mutex
-	cache map[[2]string]*viewContext
+	// computeMu serializes the git work in compute() (git is not safe to run
+	// concurrently in one repo) WITHOUT holding mu, so status()/selection()
+	// stay responsive and the loading page shows while a compute is running.
+	computeMu sync.Mutex
+
+	// mu guards the fields below. Held only for short critical sections.
+	mu      sync.Mutex
+	ready   bool
+	loadErr error
+	cache   map[[2]string]*viewContext
 }
 
 func cmdServe(opts *options, gh *ghClient) error {
@@ -175,15 +181,18 @@ func (s *server) status() (ready bool, err error) {
 // current-head target). Access is serialized: compute shells out to git in the
 // shared repo, which is not safe to run concurrently.
 func (s *server) viewFor(base, target string) (*viewContext, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	key := [2]string{base, target}
-	if ctx, ok := s.cache[key]; ok {
-		// Re-attach the current version list: the default view is computed
-		// and cached during startup, before the versions are enumerated.
-		ctx.Versions = s.versions
+	if ctx := s.cached(key); ctx != nil {
 		dbg("view base=%q target=%q: cache hit", base, target)
-		return ctx, nil
+		return s.withVersions(ctx), nil
+	}
+	// Serialize the git work, but NOT under mu, so status()/selection() stay
+	// responsive while a compute runs.
+	s.computeMu.Lock()
+	defer s.computeMu.Unlock()
+	// Another compute may have populated the cache while we waited for the lock.
+	if ctx := s.cached(key); ctx != nil {
+		return s.withVersions(ctx), nil
 	}
 	dbg("view base=%q target=%q: computing", base, target)
 	o := *s.opts
@@ -192,12 +201,31 @@ func (s *server) viewFor(base, target string) (*viewContext, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctx.Versions = s.versions
+	s.mu.Lock()
 	s.cache[key] = ctx
 	// Also cache under the resolved endpoints so a later request that names
 	// them explicitly (the comment POST does) hits the cache.
 	s.cache[[2]string{ctx.HeadT, ctx.HeadNow}] = ctx
-	return ctx, nil
+	s.mu.Unlock()
+	return s.withVersions(ctx), nil
+}
+
+func (s *server) cached(key [2]string) *viewContext {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cache[key]
+}
+
+// withVersions returns a shallow copy of ctx with the current version list
+// attached. The cached *viewContext is never mutated, so concurrent renders of
+// the same view do not race on its Versions field.
+func (s *server) withVersions(ctx *viewContext) *viewContext {
+	s.mu.Lock()
+	v := s.versions
+	s.mu.Unlock()
+	c := *ctx
+	c.Versions = v
+	return &c
 }
 
 // selection reads and validates the base/target query parameters. Empty
@@ -339,7 +367,7 @@ func (s *server) handleComment(r *http.Request) error {
 	}
 	// Resolve the view the comment was written against so it is validated and
 	// posted against the correct target head.
-	if !s.baseAllowed(d.Base) || (d.Target != "" && !s.allowed[d.Target]) {
+	if !s.baseAllowed(d.Base) || (d.Target != "" && !s.allowedSHA(d.Target)) {
 		return fmt.Errorf("unknown version")
 	}
 	ctx, err := s.viewFor(d.Base, d.Target)
