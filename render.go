@@ -247,6 +247,8 @@ function openBox(tr,path,line){
   };
 }
 document.addEventListener('click',function(ev){
+  var vp=document.querySelector('details.vpick');
+  if(vp&&vp.open&&!vp.contains(ev.target))vp.removeAttribute('open');
   var tr=ev.target.closest?ev.target.closest('tr.can'):null;
   if(!tr||ev.target.tagName==='TEXTAREA'||ev.target.tagName==='BUTTON')return;
   openBox(tr,tr.dataset.path,tr.dataset.line);
