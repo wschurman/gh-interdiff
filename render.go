@@ -74,6 +74,29 @@ h1{font-size:16px;font-weight:600;margin:0 0 6px}
 .meta{color:var(--mut);font-size:12px;font-family:ui-monospace,monospace}
 header h1 a{color:inherit;text-decoration:none}
 header h1 a:hover{text-decoration:underline}
+.vpick{position:relative;display:inline-block;margin-top:8px}
+.vbtn{display:inline-flex;align-items:center;gap:6px;cursor:pointer;
+list-style:none;padding:4px 10px;border:1px solid var(--bd);border-radius:6px;
+background:var(--bg);font-size:12px;font-family:ui-monospace,monospace}
+.vbtn::-webkit-details-marker{display:none}
+.vmenu{position:absolute;z-index:10;top:100%;left:0;margin-top:4px;
+min-width:340px;max-height:60vh;overflow:auto;background:var(--bg);
+border:1px solid var(--bd);border-radius:8px;box-shadow:0 8px 24px #0006;padding:4px}
+.vhead,.vrow{display:grid;grid-template-columns:28px 28px 1fr;align-items:center;
+gap:8px;padding:5px 8px}
+.vhead{font-size:10px;text-transform:uppercase;letter-spacing:.4px;
+color:var(--mut);position:sticky;top:0;background:var(--bg);text-align:center}
+.vhead span:last-child{text-align:left}
+.vrow{border-radius:6px;cursor:pointer}
+.vrow:hover{background:var(--sub)}
+.vrow.unavail{opacity:.5;cursor:default}
+.vrow input{margin:0 auto}
+input[name=vbase]{accent-color:var(--bad)}
+input[name=vtarget]{accent-color:var(--ok)}
+.vlabel{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vlabel .sha{font-family:ui-monospace,monospace}
+.vmark{font-size:10px;font-weight:600;padding:1px 6px;border-radius:20px;
+background:var(--sub);border:1px solid var(--bd);color:var(--acc)}
 .meta a,.cm a{color:var(--acc);text-decoration:none}
 .meta a:hover,.cm a:hover{text-decoration:underline}
 .warn{background:var(--del);border:1px solid var(--delb);border-radius:6px;
@@ -199,7 +222,8 @@ function openBox(tr,path,line){
     ok.disabled=true;ok.textContent='Posting...';
     fetch('/comment?t='+encodeURIComponent(PRS_TOKEN),{method:'POST',
       headers:{'Content-Type':'application/json','X-PR-Since-Token':PRS_TOKEN},
-      body:JSON.stringify({path:path,line:line,body:ta.value})})
+      body:JSON.stringify({path:path,line:line,body:ta.value,
+        base:PRS_BASE,target:PRS_TARGET})})
     .then(function(x){return x.json()})
     .then(function(j){
       if(j.error){ok.disabled=false;ok.textContent='Comment';alert(j.error);return}
@@ -232,6 +256,15 @@ function filterTree(q){
 }
 var flt=document.getElementById('filter');
 if(flt)flt.addEventListener('input',function(){filterTree(this.value);});
+function goVersion(){
+  var b=document.querySelector('input[name=vbase]:checked');
+  var t=document.querySelector('input[name=vtarget]:checked');
+  if(!b||!t)return;
+  location.assign('/?base='+encodeURIComponent(b.value)+
+    '&target='+encodeURIComponent(t.value)+'&t='+encodeURIComponent(PRS_TOKEN));
+}
+document.querySelectorAll('input[name=vbase],input[name=vtarget]').forEach(
+  function(el){el.addEventListener('change',goVersion);});
 (function(){
   var nav=document.querySelector('nav'),dv=document.getElementById('divider');
   if(!nav||!dv)return;
@@ -385,6 +418,49 @@ func humanizeTime(iso string) string {
 	}
 }
 
+// renderPicker draws the base/target version selector, mirroring Graphite's
+// two-column chooser. The current base is ctx.HeadT, the current target is
+// ctx.HeadNow. Selecting reloads the page with ?base=&target=.
+func renderPicker(ctx *viewContext) string {
+	if len(ctx.Versions) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "<details class=vpick><summary class=vbtn>"+
+		"Base %s &rarr; Target %s <span class=st>&#9662;</span></summary>"+
+		"<div class=vmenu><div class=vhead><span>B</span><span>T</span>"+
+		"<span>version</span></div>", esc(short(ctx.HeadT, 7)), esc(short(ctx.HeadNow, 7)))
+	for i, v := range ctx.Versions {
+		rowCls := "vrow"
+		dis := ""
+		if !v.Available {
+			rowCls += " unavail"
+			dis = " disabled"
+		}
+		baseChk, targetChk := "", ""
+		if v.SHA == ctx.HeadT {
+			baseChk = " checked"
+		}
+		if v.SHA == ctx.HeadNow {
+			targetChk = " checked"
+		}
+		mark := ""
+		if v.Label != "" {
+			mark = fmt.Sprintf(" <span class=vmark>%s</span>", esc(v.Label))
+		}
+		when := formatWhen(v.When)
+		fmt.Fprintf(&b, "<label class='%s'>"+
+			"<input type=radio name=vbase value=\"%s\"%s%s>"+
+			"<input type=radio name=vtarget value=\"%s\"%s%s>"+
+			"<span class=vlabel>v%d <span class=sha>%s</span> "+
+			"<span class=st>%s</span>%s</span></label>",
+			rowCls, esc(v.SHA), baseChk, dis, esc(v.SHA), targetChk, dis,
+			i+1, esc(short(v.SHA, 7)), esc(when), mark)
+	}
+	b.WriteString("</div></details>")
+	return b.String()
+}
+
 func renderPage(ctx *viewContext, token string) string {
 	byNew := map[rowKey][]*thread{}
 	byOld := map[rowKey][]*thread{}
@@ -412,6 +488,7 @@ func renderPage(ctx *viewContext, token string) string {
 		commitLink(ctx.Host, ctx.Repo, ctx.HeadNow, 12),
 		commitLink(ctx.Host, ctx.Repo, ctx.BaseT, 12),
 		commitLink(ctx.Host, ctx.Repo, ctx.BaseNow, 12))
+	b.WriteString(renderPicker(ctx))
 	if len(ctx.Conflicts) > 0 {
 		var codes []string
 		for _, c := range ctx.Conflicts {
@@ -551,8 +628,9 @@ func renderPage(ctx *viewContext, token string) string {
 	}
 
 	// token is a server-generated hex string, so it is a safe JS string
-	// literal on its own.
-	fmt.Fprintf(&b, "</main></div><script>var PRS_TOKEN=%q;\n%s</script>",
-		token, jsText)
+	// literal on its own. Base/target are validated SHAs.
+	fmt.Fprintf(&b, "</main></div><script>var PRS_TOKEN=%q;"+
+		"var PRS_BASE=%q;var PRS_TARGET=%q;\n%s</script>",
+		token, ctx.HeadT, ctx.HeadNow, jsText)
 	return b.String()
 }

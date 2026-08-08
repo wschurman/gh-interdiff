@@ -83,6 +83,44 @@ func TestThreadRowBadgeLink(t *testing.T) {
 	}
 }
 
+func TestRenderPicker(t *testing.T) {
+	ctx := &viewContext{
+		Repo: "o/r", Host: "github.com", PR: 1, Title: "t",
+		HeadT:   "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		HeadNow: "cccccccccccccccccccccccccccccccccccccccc",
+		Versions: []version{
+			{SHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Available: true},
+			{SHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Available: true, Label: "your last review"},
+			{SHA: "cccccccccccccccccccccccccccccccccccccccc", Available: true, Label: "latest"},
+			{SHA: "dddddddddddddddddddddddddddddddddddddddd", Available: false},
+		},
+	}
+	html := renderPage(ctx, "tok")
+	// The current base (HeadT) and target (HeadNow) radios are checked.
+	if !strings.Contains(html, `value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" checked`) {
+		t.Error("base radio for HeadT should be checked")
+	}
+	if !strings.Contains(html, `name=vtarget value="cccccccccccccccccccccccccccccccccccccccc" checked`) {
+		t.Error("target radio for HeadNow should be checked")
+	}
+	// An unavailable version is disabled and marked.
+	if !strings.Contains(html, "unavail") || !strings.Contains(html, "disabled") {
+		t.Error("unavailable version should be disabled")
+	}
+	// Markers render.
+	if !strings.Contains(html, "your last review") || !strings.Contains(html, "latest") {
+		t.Error("version markers should render")
+	}
+	// No picker element when there are no versions (the CSS class always
+	// appears in the stylesheet, so check for the element).
+	if strings.Contains(renderPage(&viewContext{Repo: "o/r", PR: 1}, "tok"), "class=vpick") {
+		t.Error("picker should be absent when there are no versions")
+	}
+	if !strings.Contains(html, "class=vpick") {
+		t.Error("picker element should be present when versions exist")
+	}
+}
+
 func TestHumanizeTime(t *testing.T) {
 	if humanizeTime("") != "" || humanizeTime("not-a-date") != "" {
 		t.Error("empty/invalid input should yield empty string")

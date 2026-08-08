@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cli/go-gh/v2/pkg/browser"
@@ -22,71 +23,94 @@ const cspHeader = "default-src 'none'; style-src 'unsafe-inline'; " +
 
 const tokenHeader = "X-PR-Since-Token"
 
-// server binds a viewContext and a per-run secret to the request handlers.
+// server binds the shared state and a per-run secret to the request handlers.
 // The secret defends the localhost server on two fronts: it is required on
 // every request, so another origin reaching the port via DNS rebinding (which
 // forges Host but cannot read the token) is rejected, and it is required on
 // /comment, so a cross-site form POST cannot act as the user.
+//
+// The view is recomputed per (base, target) selection and cached, so switching
+// versions in the picker is cheap after the first visit.
 type server struct {
-	ctx   *viewContext
-	gh    *ghClient
-	login string
-	token string
-	host  string // the exact authority the browser must send
+	opts     *options
+	gh       *ghClient
+	login    string
+	token    string
+	host     string // the exact authority the browser must send
+	versions []version
+	allowed  map[string]bool // SHAs a request may select as base/target
+
+	mu    sync.Mutex
+	cache map[[2]string]*viewContext
 }
 
 func cmdServe(opts *options, gh *ghClient) error {
-	ctx, err := compute(opts, gh)
-	if err != nil {
-		return err
-	}
 	login, err := gh.currentLogin()
 	if err != nil {
 		return err
 	}
-
 	tok, err := newToken()
 	if err != nil {
 		return err
 	}
 
+	srv := &server{
+		opts: opts, gh: gh, login: login, token: tok,
+		allowed: map[string]bool{},
+		cache:   map[[2]string]*viewContext{},
+	}
+
+	// The default view (base = last review, target = current head).
+	ctx, err := srv.viewFor("", "")
+	if err != nil {
+		return err
+	}
+
+	// The version list powers the picker and bounds which SHAs a request may
+	// select. Best-effort: if it fails, the picker is simply absent, but say
+	// why so it is not a silent no-op.
+	repo, _ := resolveRepo(opts.repo)
+	remote := resolveRemote(opts.remote, repo)
+	if vs, err := listVersions(gh, repo, opts.pr, remote, opts.reviewer); err != nil {
+		fmt.Fprintf(os.Stderr, "pr-since: version picker unavailable: %v\n", err)
+	} else if len(vs) == 0 {
+		fmt.Fprintln(os.Stderr, "pr-since: version picker unavailable: no versions found in the PR timeline")
+	} else {
+		srv.versions = vs
+		for _, v := range vs {
+			srv.allowed[v.SHA] = true
+		}
+	}
+	// Fall back to the two heads we already resolved so the picker still
+	// appears (and can toggle base/target) when the timeline scan came up empty.
+	if len(srv.versions) == 0 {
+		var fb []version
+		if ctx.HeadT != "" {
+			fb = append(fb, version{SHA: ctx.HeadT, Label: "your last review", Available: haveObject(ctx.HeadT)})
+		}
+		if ctx.HeadNow != "" && ctx.HeadNow != ctx.HeadT {
+			fb = append(fb, version{SHA: ctx.HeadNow, Label: "latest", Available: haveObject(ctx.HeadNow)})
+		}
+		if len(fb) >= 2 {
+			srv.versions = fb
+		}
+	}
+	// Always allow the resolved default endpoints, even if the timeline scan
+	// missed them.
+	srv.allowed[ctx.HeadT] = true
+	srv.allowed[ctx.HeadNow] = true
+
 	ln, err := net.Listen("tcp", "127.0.0.1:"+fmt.Sprint(opts.port))
 	if err != nil {
 		return err
 	}
-	host := fmt.Sprintf("127.0.0.1:%d", ln.Addr().(*net.TCPAddr).Port)
-
-	srv := &server{ctx: ctx, gh: gh, login: login, token: tok, host: host}
-	page := renderPage(ctx, tok)
+	srv.host = fmt.Sprintf("127.0.0.1:%d", ln.Addr().(*net.TCPAddr).Port)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if !srv.authorized(w, r) {
-			return
-		}
-		if r.URL.Path != "/" || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
-			send(w, http.StatusNotFound, "not found", "text/plain")
-			return
-		}
-		send(w, http.StatusOK, page, "text/html; charset=utf-8")
-	})
-	mux.HandleFunc("/comment", func(w http.ResponseWriter, r *http.Request) {
-		if !srv.authorized(w, r) {
-			return
-		}
-		if r.Method != http.MethodPost {
-			send(w, http.StatusNotFound, "{}", "application/json")
-			return
-		}
-		if err := srv.handleComment(r); err != nil {
-			sendJSON(w, map[string]any{"error": err.Error()})
-			return
-		}
-		sendJSON(w, map[string]any{"ok": true, "login": login})
-	})
+	mux.HandleFunc("/", srv.handlePage)
+	mux.HandleFunc("/comment", srv.handleCommentRoute)
 
-	url := fmt.Sprintf("http://%s/?t=%s", host, tok)
-
+	url := fmt.Sprintf("http://%s/?t=%s", srv.host, tok)
 	fileThreadN := 0
 	for _, ts := range ctx.FileThreads {
 		fileThreadN += len(ts)
@@ -106,6 +130,83 @@ func cmdServe(opts *options, gh *ghClient) error {
 	}
 	httpSrv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	return httpSrv.Serve(ln)
+}
+
+// viewFor returns the view for a (base, target) selection, computing and
+// caching it on first use. Empty strings mean the defaults (last-reviewed base,
+// current-head target). Access is serialized: compute shells out to git in the
+// shared repo, which is not safe to run concurrently.
+func (s *server) viewFor(base, target string) (*viewContext, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := [2]string{base, target}
+	if ctx, ok := s.cache[key]; ok {
+		// Re-attach the current version list: the default view is computed
+		// and cached during startup, before the versions are enumerated.
+		ctx.Versions = s.versions
+		return ctx, nil
+	}
+	o := *s.opts
+	o.since, o.target = base, target
+	ctx, err := compute(&o, s.gh)
+	if err != nil {
+		return nil, err
+	}
+	ctx.Versions = s.versions
+	s.cache[key] = ctx
+	// Also cache under the resolved endpoints so a later request that names
+	// them explicitly (the comment POST does) hits the cache.
+	s.cache[[2]string{ctx.HeadT, ctx.HeadNow}] = ctx
+	return ctx, nil
+}
+
+// selection reads and validates the base/target query parameters. Empty
+// (the default view) is always allowed; a named SHA must be a known version.
+func (s *server) selection(r *http.Request) (base, target string, err error) {
+	q := r.URL.Query()
+	base, target = q.Get("base"), q.Get("target")
+	for _, sha := range []string{base, target} {
+		if sha != "" && !s.allowed[sha] {
+			return "", "", fmt.Errorf("unknown version %q", sha)
+		}
+	}
+	return base, target, nil
+}
+
+func (s *server) handlePage(w http.ResponseWriter, r *http.Request) {
+	if !s.authorized(w, r) {
+		return
+	}
+	if r.URL.Path != "/" || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+		send(w, http.StatusNotFound, "not found", "text/plain")
+		return
+	}
+	base, target, err := s.selection(r)
+	if err != nil {
+		send(w, http.StatusBadRequest, esc(err.Error()), "text/plain")
+		return
+	}
+	ctx, err := s.viewFor(base, target)
+	if err != nil {
+		send(w, http.StatusInternalServerError, esc(err.Error()), "text/plain")
+		return
+	}
+	send(w, http.StatusOK, renderPage(ctx, s.token), "text/html; charset=utf-8")
+}
+
+func (s *server) handleCommentRoute(w http.ResponseWriter, r *http.Request) {
+	if !s.authorized(w, r) {
+		return
+	}
+	if r.Method != http.MethodPost {
+		send(w, http.StatusNotFound, "{}", "application/json")
+		return
+	}
+	if err := s.handleComment(r); err != nil {
+		sendJSON(w, map[string]any{"error": err.Error()})
+		return
+	}
+	sendJSON(w, map[string]any{"ok": true, "login": s.login})
 }
 
 func newToken() (string, error) {
@@ -156,9 +257,11 @@ func (s *server) handleComment(r *http.Request) error {
 	}
 	r.Body = http.MaxBytesReader(nil, r.Body, 100_000)
 	var d struct {
-		Path string `json:"path"`
-		Line int    `json:"line"`
-		Body string `json:"body"`
+		Path   string `json:"path"`
+		Line   int    `json:"line"`
+		Body   string `json:"body"`
+		Base   string `json:"base"`
+		Target string `json:"target"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
 		return fmt.Errorf("bad request: %v", err)
@@ -166,9 +269,18 @@ func (s *server) handleComment(r *http.Request) error {
 	if strings.TrimSpace(d.Body) == "" || d.Path == "" || d.Line <= 0 {
 		return fmt.Errorf("empty comment")
 	}
+	// Resolve the view the comment was written against so it is validated and
+	// posted against the correct target head.
+	if (d.Base != "" && !s.allowed[d.Base]) || (d.Target != "" && !s.allowed[d.Target]) {
+		return fmt.Errorf("unknown version")
+	}
+	ctx, err := s.viewFor(d.Base, d.Target)
+	if err != nil {
+		return err
+	}
 	// Only accept a path/line pair that exists in the rendered diff.
 	valid := false
-	for _, f := range s.ctx.Files {
+	for _, f := range ctx.Files {
 		if f.Path != d.Path {
 			continue
 		}
@@ -183,7 +295,7 @@ func (s *server) handleComment(r *http.Request) error {
 	if !valid {
 		return fmt.Errorf("%s:%d is not a line in this diff", d.Path, d.Line)
 	}
-	return postComment(s.gh, s.ctx.Repo, s.ctx.PR, s.ctx.HeadNow, d.Path, d.Line, d.Body)
+	return postComment(s.gh, ctx.Repo, ctx.PR, ctx.HeadNow, d.Path, d.Line, d.Body)
 }
 
 func send(w http.ResponseWriter, code int, body, ctype string) {

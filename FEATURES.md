@@ -48,6 +48,11 @@ The diff between the two cancels base-branch churn the same way the default
 "since my last review" view does, so a rebase between the two versions does not
 show up as changes.
 
+In the browser view, the header has a **Base → Target** picker with the same
+version list in two columns. Choose a base (left) and a target (right) and the
+page reloads showing that diff. The server recomputes and caches each
+selection, so revisiting one is instant.
+
 Versions the tool has fetched are pinned under `refs/pr-since/` and stay
 available. A version force-pushed away before the tool ever saw it may be
 listed as `[unavailable]`; GitHub may have garbage-collected the commit.

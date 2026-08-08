@@ -18,7 +18,15 @@ func testServer() *server {
 			}},
 		}},
 	}
-	return &server{ctx: ctx, login: "me", token: "secrettoken", host: "127.0.0.1:1234"}
+	s := &server{
+		login: "me", token: "secrettoken", host: "127.0.0.1:1234",
+		opts:    &options{},
+		allowed: map[string]bool{},
+		cache:   map[[2]string]*viewContext{},
+	}
+	// Prime the default view so handleComment resolves it without computing.
+	s.cache[[2]string{"", ""}] = ctx
+	return s
 }
 
 func TestAuthorizedRejectsBadHost(t *testing.T) {
@@ -84,6 +92,46 @@ func TestHandleCommentRejectsOffDiffLine(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	if err := s.handleComment(r); err == nil || !strings.Contains(err.Error(), "not a line") {
 		t.Fatalf("a line outside the diff must be rejected, got %v", err)
+	}
+}
+
+func TestSelectionValidatesVersions(t *testing.T) {
+	s := testServer()
+	s.allowed = map[string]bool{"aaa": true, "bbb": true}
+
+	// Default view: no params, allowed.
+	if b, tg, err := s.selection(httptest.NewRequest(http.MethodGet, "/", nil)); err != nil || b != "" || tg != "" {
+		t.Errorf("empty selection should be allowed, got %q %q %v", b, tg, err)
+	}
+	// Known SHAs allowed.
+	r := httptest.NewRequest(http.MethodGet, "/?base=aaa&target=bbb", nil)
+	if b, tg, err := s.selection(r); err != nil || b != "aaa" || tg != "bbb" {
+		t.Errorf("known versions should be allowed, got %q %q %v", b, tg, err)
+	}
+	// Unknown SHA rejected (prevents arbitrary fetches).
+	r = httptest.NewRequest(http.MethodGet, "/?base=aaa&target=evil", nil)
+	if _, _, err := s.selection(r); err == nil {
+		t.Error("an unknown target version must be rejected")
+	}
+}
+
+// TestViewForReattachesVersions guards the startup-ordering bug where the
+// default view is cached before versions are enumerated, leaving the picker
+// empty. viewFor must attach the current version list even on a cache hit.
+func TestViewForReattachesVersions(t *testing.T) {
+	s := testServer()
+	cached := s.cache[[2]string{"", ""}] // primed by testServer, no Versions
+	if len(cached.Versions) != 0 {
+		t.Fatalf("precondition: cached ctx should start with no versions")
+	}
+	s.versions = []version{{SHA: "aaa", Label: "latest"}}
+
+	ctx, err := s.viewFor("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ctx.Versions) != 1 || ctx.Versions[0].SHA != "aaa" {
+		t.Errorf("viewFor should attach the current versions on cache hit, got %+v", ctx.Versions)
 	}
 }
 

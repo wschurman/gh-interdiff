@@ -32,6 +32,7 @@ type viewContext struct {
 	MarginThreads []*thread
 	Counts        []int
 	NewCommits    string
+	Versions      []version // for the browser view's version picker
 }
 
 func compute(opts *options, gh *ghClient) (*viewContext, error) {
