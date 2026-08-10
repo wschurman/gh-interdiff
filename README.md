@@ -46,16 +46,16 @@ Requirements: `git` 2.38 or newer, and an authenticated `gh`.
 ## Usage
 
 ```
-gh interdiff                     # review the current branch's PR (whole PR) in a browser
+gh interdiff                     # review the current branch's PR in a browser
 gh interdiff 123                 # review a specific PR
-gh interdiff --since-last-review # only what changed since your last review
+gh interdiff --base v2 --target v5  # diff two specific versions
 gh interdiff --non-interactive   # print the diff to stdout
 ```
 
 The PR number is optional; without it, the tool infers the PR from the current
-branch. By default the browser view opens on the whole PR, with a picker to
-switch the base and target to any two versions; `--since-last-review` opens it on
-just the changes since your last review.
+branch. The diff starts at your last submitted review when you have one, and
+covers the whole PR otherwise. A picker in the browser view switches the base
+and target to any two versions.
 
 See [FEATURES.md](FEATURES.md) for the full feature list, all flags, and the
 security model.

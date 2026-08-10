@@ -17,18 +17,25 @@ When `<pr>` is omitted, the tool infers it from the current branch.
 | `--list-versions` | List the PR's version history (heads over time) and exit. |
 | `--repo owner/name` | Target repository. Requires an explicit `<pr>`. |
 | `--remote name` | Git remote to fetch from. Default: the remote that matches the repository. |
-| `--base SHA\|vN` | Base version to diff from: a head SHA or a `vN` label. Default: the PR base (the whole PR). |
-| `--since-last-review` | Anchor the base at your last submitted review instead of the PR base. |
+| `--base SHA\|vN\|base` | Base version to diff from: a head SHA, a `vN` label, or `base` for the PR base (the whole PR). |
+| `--since-last-review` | Error instead of falling back to the whole PR when you have no submitted review. |
 | `--target SHA\|vN` | Target version to diff to: a head SHA or a `vN` label. Default: the current PR head. |
-| `--reviewer LOGIN` | Whose review `--since-last-review` uses. Default: `@me`. |
+| `--reviewer LOGIN` | Whose reviews anchor the diff. Default: `@me`. |
 | `--exclude GLOB` | Extra path glob to exclude. Repeatable. |
 | `--port N` | Port for the browser view. Default: a random free port. |
 | `--no-open` | Do not open a browser. |
 | `--debug` | Log diagnostics (git commands with timings, API calls, resolved heads) to stderr. Safe with `--non-interactive`, since the diff stays on stdout. |
 
-By default the diff covers the whole PR: the target branch base to the current
-head. Pass `--since-last-review` to start from your most recent submitted review
-instead, or `--base <sha>` to start from a specific past PR head.
+The default base adapts: the diff starts at your most recent submitted review
+when you have one, and covers the whole PR (the target branch base to the
+current head) otherwise. The terminal prints which base was chosen, and the
+picker button and "Your last review" pill show it in the browser. Pass
+`--base base` to force the whole PR, or `--base <sha>` to start from a
+specific past PR head.
+
+Note: GitHub counts a comment-only review as a review. If a drive-by comment
+anchored the default somewhere surprising, the picker shows exactly which
+version carries the "Your last review" pill; pick "Base" to see the whole PR.
 
 ## Choosing versions to diff
 
@@ -59,10 +66,10 @@ selection, so revisiting one is instant.
 
 A **Base** row at the top of the list selects the target branch base as the
 left side, giving the full PR diff (base branch → target) rather than an
-incremental one. This is the default; on the command line it is `--base base`
-(or simply the default). Selecting your last-reviewed version as the base is
-the incremental "since I reviewed" view, available on the CLI as
-`--since-last-review`.
+incremental one; on the command line it is `--base base`. Selecting your
+last-reviewed version as the base gives the incremental "since I reviewed"
+view. The default picks between these automatically: your last review when
+one exists, the Base row otherwise.
 
 Versions the tool has fetched are pinned under `refs/interdiff/` and stay
 available. A version force-pushed away before the tool ever saw it may be

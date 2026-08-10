@@ -37,18 +37,20 @@ Flags:
   --list-versions     list the PR's version history (heads over time) and exit
   --repo owner/name   repository (default: repo of the current directory; requires <pr>)
   --remote name       git remote to fetch from (default: the remote matching the repo)
-  --base SHA|vN        base version to diff from: a head SHA or a "vN" label (default: the whole PR)
-  --since-last-review  anchor the base at your last submitted review instead of the PR base
+  --base SHA|vN        base version to diff from: a head SHA, a "vN" label, or
+                       "base" for the PR base (the whole PR)
+  --since-last-review  error instead of showing the whole PR when you have no
+                       submitted review
   --target SHA|vN      target version to diff to: a head SHA or a "vN" label (default: the current head)
-  --reviewer LOGIN     whose review --since-last-review uses (default: @me)
+  --reviewer LOGIN     whose reviews anchor the diff (default: @me)
   --exclude GLOB       extra path glob to exclude (repeatable)
   --port N             port to listen on (default: random)
   --no-open            do not open a browser
   --debug              log diagnostics (git commands, API calls, timings) to stderr
 
-By default the diff covers the whole PR (its base branch to the current head).
---since-last-review starts from your last review; --base and --target select
-any two versions from --list-versions. Every diff cancels base-branch churn.
+By default the diff starts at your last submitted review when you have one,
+and covers the whole PR otherwise. --base and --target select any two versions
+from --list-versions. Every diff cancels base-branch churn.
 
 Requires: git >= 2.38, gh CLI (authenticated).
 `
@@ -101,7 +103,7 @@ func runReview(args []string) error {
 	fs.StringVar(&opts.repo, "repo", "", "repository as owner/name")
 	fs.StringVar(&opts.remote, "remote", "", "git remote to fetch from (default: auto-detect)")
 	fs.StringVar(&opts.base, "base", "", "base version head SHA")
-	fs.BoolVar(&opts.sinceLastReview, "since-last-review", false, "anchor the base at your last review")
+	fs.BoolVar(&opts.sinceLastReview, "since-last-review", false, "error instead of showing the whole PR when you have no review")
 	fs.StringVar(&opts.target, "target", "", "target version head SHA")
 	fs.StringVar(&opts.reviewer, "reviewer", "@me", "whose review --since-last-review uses")
 	fs.Var(&excl, "exclude", "extra path glob to exclude (repeatable)")
@@ -215,9 +217,12 @@ func cmdDiff(opts *options, gh *ghClient) error {
 		return err
 	}
 	fmt.Printf("%s#%d  %s\n", c.Repo, c.PR, c.Title)
-	if c.FullBase {
+	switch {
+	case c.FullBase:
 		fmt.Printf("  base version: PR base (whole PR)\n")
-	} else {
+	case c.BaseFromReview:
+		fmt.Printf("  base version: %s (your last review)\n", short(c.HeadT, 12))
+	default:
 		fmt.Printf("  base version: %s\n", short(c.HeadT, 12))
 	}
 	fmt.Printf("  target      : %s\n", short(c.HeadNow, 12))

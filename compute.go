@@ -19,25 +19,54 @@ var defaultExcludes = []string{
 // which yields the full PR diff rather than an incremental one.
 const fullBaseRef = "base"
 
+// resolveBase decides the left side of the diff. Precedence: an explicit
+// --base (SHA or the "base" sentinel) wins; otherwise the last review anchors
+// the diff when one exists; otherwise the whole PR. --since-last-review only
+// changes the no-review case from "whole PR" into an error, which the
+// lastReview callback reports.
+func resolveBase(base string, lastReview func() (string, error)) (headT string, fullBase, fromReview bool, err error) {
+	switch {
+	case base == fullBaseRef:
+		return "", true, false, nil
+	case base != "":
+		if !validSHA(base) {
+			return "", false, false, fmt.Errorf("invalid base SHA %q", base)
+		}
+		return base, false, false, nil
+	}
+	rev, err := lastReview()
+	if err != nil {
+		return "", false, false, err
+	}
+	if rev == "" {
+		return "", true, false, nil // no review: the whole PR
+	}
+	if !validSHA(rev) {
+		return "", false, false, fmt.Errorf("invalid review-time SHA %q", rev)
+	}
+	return rev, false, true, nil
+}
+
 type viewContext struct {
-	Repo          string
-	Host          string
-	PR            int
-	Title         string
-	HeadT         string
-	HeadNow       string
-	BaseT         string
-	BaseNow       string
-	Conflicts     []string
-	DiffText      string
-	Files         []*fileDiff
-	InlineThreads []*thread
-	FileThreads   map[int][]*thread
-	MarginThreads []*thread
-	Counts        []int
-	NewCommits    string
-	Versions      []version // for the browser view's version picker
-	FullBase      bool      // base side is the target branch base (full PR)
+	Repo           string
+	Host           string
+	PR             int
+	Title          string
+	HeadT          string
+	HeadNow        string
+	BaseT          string
+	BaseNow        string
+	Conflicts      []string
+	DiffText       string
+	Files          []*fileDiff
+	InlineThreads  []*thread
+	FileThreads    map[int][]*thread
+	MarginThreads  []*thread
+	Counts         []int
+	NewCommits     string
+	Versions       []version // for the browser view's version picker
+	FullBase       bool      // base side is the target branch base (full PR)
+	BaseFromReview bool      // base side came from the reviewer's last review
 }
 
 func compute(opts *options, gh *ghClient) (*viewContext, error) {
@@ -82,33 +111,22 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 		return nil, fmt.Errorf("invalid target SHA %q", headNow)
 	}
 
-	// Resolve the base (left) side. The default is the target branch base —
-	// the whole PR. --since-last-review anchors it at the last review; --base
-	// or the "base" sentinel are explicit. A full-base left side is derived
-	// below once base_now is known.
-	var headT string
-	fullBase := false
-	switch {
-	case baseArg == fullBaseRef:
-		fullBase = true
-	case baseArg != "":
-		headT = baseArg
-		if !validSHA(headT) {
-			return nil, fmt.Errorf("invalid base SHA %q", headT)
-		}
-	case opts.sinceLastReview:
-		headT, err = lastReviewedHead(gh, repo, opts.pr, opts.reviewer)
-		if err != nil {
-			return nil, err
-		}
-		if headT == "" {
-			return nil, fmt.Errorf("no submitted review by %s on %s#%d", opts.reviewer, repo, opts.pr)
-		}
-		if !validSHA(headT) {
-			return nil, fmt.Errorf("invalid review-time SHA %q", headT)
-		}
-	default:
-		fullBase = true
+	// Resolve the base (left) side. A full-base left side is derived below
+	// once base_now is known.
+	headT, fullBase, fromReview, err := resolveBase(baseArg,
+		func() (string, error) {
+			rev, err := lastReviewedHead(gh, repo, opts.pr, opts.reviewer)
+			if err != nil {
+				return "", err
+			}
+			if rev == "" && opts.sinceLastReview {
+				return "", fmt.Errorf("no submitted review by %s on %s#%d",
+					opts.reviewer, repo, opts.pr)
+			}
+			return rev, nil
+		})
+	if err != nil {
+		return nil, err
 	}
 
 	toFetch := []string{headNow}
@@ -199,9 +217,10 @@ func compute(opts *options, gh *ghClient) (*viewContext, error) {
 		BaseT: baseT, BaseNow: baseNow,
 		Conflicts: real, DiffText: text, Files: files,
 		InlineThreads: inline, FileThreads: byFile, MarginThreads: margin,
-		Counts:     counts,
-		NewCommits: strings.TrimSpace(nc),
-		FullBase:   fullBase,
+		Counts:         counts,
+		NewCommits:     strings.TrimSpace(nc),
+		FullBase:       fullBase,
+		BaseFromReview: fromReview,
 	}, nil
 }
 

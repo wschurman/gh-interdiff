@@ -172,6 +172,16 @@ func (s *server) warmup(repo, remote string) {
 	s.ready = true
 	s.mu.Unlock()
 
+	switch {
+	case ctx.FullBase && s.opts.base == "":
+		fmt.Println("base: PR base (whole PR; no submitted review of yours found)")
+	case ctx.FullBase:
+		fmt.Println("base: PR base (whole PR)")
+	case ctx.BaseFromReview:
+		fmt.Printf("base: %s (your last review)\n", short(ctx.HeadT, 12))
+	default:
+		fmt.Printf("base: %s\n", short(ctx.HeadT, 12))
+	}
 	fileThreadN := 0
 	for _, ts := range ctx.FileThreads {
 		fileThreadN += len(ts)
@@ -189,8 +199,10 @@ func (s *server) status() (ready bool, err error) {
 }
 
 // viewFor returns the view for a (base, target) selection, computing and
-// caching it on first use. Empty strings mean the defaults (last-reviewed base,
-// current-head target). Access is serialized: compute shells out to git in the
+// caching it on first use. An empty string keeps the CLI-provided default for
+// that side (adaptive base / current head), so --base/--target/--since-last-
+// review still shape the first view; a non-empty value is a picker selection
+// that overrides it. Access is serialized: compute shells out to git in the
 // shared repo, which is not safe to run concurrently.
 func (s *server) viewFor(base, target string) (*viewContext, error) {
 	key := [2]string{base, target}
@@ -208,7 +220,12 @@ func (s *server) viewFor(base, target string) (*viewContext, error) {
 	}
 	dbg("view base=%q target=%q: computing", base, target)
 	o := *s.opts
-	o.base, o.target = base, target
+	if base != "" {
+		o.base = base
+	}
+	if target != "" {
+		o.target = target
+	}
 	ctx, err := compute(&o, s.gh)
 	if err != nil {
 		return nil, err
