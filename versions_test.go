@@ -75,6 +75,37 @@ func TestSplitRepo(t *testing.T) {
 	}
 }
 
+func TestMergeCandidates(t *testing.T) {
+	// c seen first (t3) then undated (keep t3); a seen t1 then earlier t0
+	// (keep t0); b undated. Result sorted by time, undated last.
+	in := []candidate{{"c", "t3"}, {"a", "t1"}, {"b", ""}, {"a", "t0"}, {"c", ""}}
+	got := mergeCandidates(in)
+	want := []candidate{{"a", "t0"}, {"c", "t3"}, {"b", ""}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestLastReviewedHeadFrom(t *testing.T) {
+	mk := func(login, state, commit, when string) review {
+		r := review{CommitID: commit, State: state, SubmittedAt: when}
+		r.User.Login = login
+		return r
+	}
+	reviews := []review{
+		mk("me", "CHANGES_REQUESTED", "c1", "2026-08-01T00:00:00Z"),
+		mk("other", "COMMENTED", "c2", "2026-08-02T00:00:00Z"),
+		mk("me", "COMMENTED", "c3", "2026-08-03T00:00:00Z"), // latest for me
+		mk("me", "PENDING", "c4", "2026-08-09T00:00:00Z"),   // pending, ignored
+	}
+	if got := lastReviewedHeadFrom(reviews, "me"); got != "c3" {
+		t.Errorf("lastReviewedHeadFrom(me) = %q, want c3", got)
+	}
+	if got := lastReviewedHeadFrom(reviews, "nobody"); got != "" {
+		t.Errorf("lastReviewedHeadFrom(nobody) = %q, want empty", got)
+	}
+}
+
 func TestVersionRef(t *testing.T) {
 	for _, s := range []string{"v1", "V12", "v99"} {
 		if !isVersionRef(s) {

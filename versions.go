@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -96,6 +97,39 @@ func reconstructHeads(nodes []tlNode, headOid string) []candidate {
 	return cands
 }
 
+// mergeCandidates deduplicates heads by SHA (keeping the earliest timestamp
+// seen) and orders them chronologically. Entries with no timestamp sort last
+// (that is the current head when it is not otherwise dated).
+func mergeCandidates(cands []candidate) []candidate {
+	best := map[string]string{}
+	var order []string
+	for _, c := range cands {
+		w, seen := best[c.sha]
+		if !seen {
+			best[c.sha] = c.when
+			order = append(order, c.sha)
+			continue
+		}
+		if w == "" || (c.when != "" && c.when < w) {
+			best[c.sha] = c.when
+		}
+	}
+	out := make([]candidate, 0, len(order))
+	for _, sha := range order {
+		out = append(out, candidate{sha, best[sha]})
+	}
+	sortKey := func(w string) string {
+		if w == "" {
+			return "~" // '~' > any RFC3339 char, so undated heads sort last
+		}
+		return w
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		return sortKey(out[i].when) < sortKey(out[j].when)
+	})
+	return out
+}
+
 const timelineQuery = `query($owner:String!,$repo:String!,$pr:Int!){
   repository(owner:$owner,name:$repo){
     pullRequest(number:$pr){
@@ -133,8 +167,23 @@ func listVersions(g *ghClient, repo string, pr int, remote, reviewer string) ([]
 	}
 	prData := resp.Repository.PullRequest
 	cands := reconstructHeads(prData.TimelineItems.Nodes, prData.HeadRefOid)
-	dbg("timeline: %d node(s) -> %d version head(s)",
-		len(prData.TimelineItems.Nodes), len(cands))
+
+	// The timeline collapses intermediate commit heads and drops force-pushed
+	// -away heads, so a reviewed commit may be missing from it. Review
+	// commit_ids are authoritative records of heads the PR actually had, so
+	// fold them in — this is what makes the "your last review" version appear.
+	reviews, err := fetchReviews(g, repo, pr)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range reviews {
+		if r.CommitID != "" {
+			cands = append(cands, candidate{r.CommitID, r.SubmittedAt})
+		}
+	}
+	cands = mergeCandidates(cands)
+	dbg("timeline+reviews: %d node(s), %d review(s) -> %d version head(s)",
+		len(prData.TimelineItems.Nodes), len(reviews), len(cands))
 
 	// Make the heads available and record which resolved.
 	shas := make([]string, len(cands))
@@ -143,16 +192,17 @@ func listVersions(g *ghClient, repo string, pr int, remote, reviewer string) ([]
 	}
 	fetchShas(remote, pr, shas)
 
-	reviewed, _ := lastReviewedHead(g, repo, pr, reviewer)
+	login, _ := g.resolveLogin(reviewer)
+	reviewed := lastReviewedHeadFrom(reviews, login)
 
 	out := make([]version, len(cands))
 	for i, c := range cands {
 		v := version{SHA: c.sha, When: c.when, Available: haveObject(c.sha)}
-		if c.sha == prData.HeadRefOid {
-			v.Label = labelLatest
-		}
 		if c.sha == reviewed {
 			v.Label = labelLastReview
+		}
+		if c.sha == prData.HeadRefOid { // current head wins if it is both
+			v.Label = labelLatest
 		}
 		out[i] = v
 	}

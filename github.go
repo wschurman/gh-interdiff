@@ -125,20 +125,22 @@ type review struct {
 	} `json:"user"`
 }
 
-// lastReviewedHead returns the PR head SHA at the reviewer's most recent
-// submitted review, or "" when the reviewer has not reviewed the PR.
-func lastReviewedHead(g *ghClient, repo string, pr int, reviewer string) (string, error) {
-	reviews, err := paginate[review](g, fmt.Sprintf("repos/%s/pulls/%d/reviews", repo, pr))
-	if err != nil {
-		return "", err
-	}
-	login := reviewer
+func fetchReviews(g *ghClient, repo string, pr int) ([]review, error) {
+	return paginate[review](g, fmt.Sprintf("repos/%s/pulls/%d/reviews", repo, pr))
+}
+
+// resolveLogin turns the --reviewer value into a concrete login ("@me" -> the
+// authenticated user).
+func (g *ghClient) resolveLogin(reviewer string) (string, error) {
 	if reviewer == "@me" {
-		login, err = g.currentLogin()
-		if err != nil {
-			return "", err
-		}
+		return g.currentLogin()
 	}
+	return reviewer, nil
+}
+
+// lastReviewedHeadFrom returns the head SHA at login's most recent submitted
+// review, or "" when they have not reviewed.
+func lastReviewedHeadFrom(reviews []review, login string) string {
 	var mine []review
 	for _, r := range reviews {
 		if r.CommitID != "" && r.User.Login == login && r.State != "PENDING" {
@@ -146,12 +148,26 @@ func lastReviewedHead(g *ghClient, repo string, pr int, reviewer string) (string
 		}
 	}
 	if len(mine) == 0 {
-		return "", nil
+		return ""
 	}
 	sort.SliceStable(mine, func(i, j int) bool {
 		return mine[i].SubmittedAt < mine[j].SubmittedAt
 	})
-	return mine[len(mine)-1].CommitID, nil
+	return mine[len(mine)-1].CommitID
+}
+
+// lastReviewedHead returns the PR head SHA at the reviewer's most recent
+// submitted review, or "" when the reviewer has not reviewed the PR.
+func lastReviewedHead(g *ghClient, repo string, pr int, reviewer string) (string, error) {
+	reviews, err := fetchReviews(g, repo, pr)
+	if err != nil {
+		return "", err
+	}
+	login, err := g.resolveLogin(reviewer)
+	if err != nil {
+		return "", err
+	}
+	return lastReviewedHeadFrom(reviews, login), nil
 }
 
 func fetchComments(g *ghClient, repo string, pr int) ([]*comment, error) {
