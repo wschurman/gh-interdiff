@@ -93,7 +93,7 @@ list-style:none;padding:4px 10px;border:1px solid var(--bd);border-radius:6px;
 background:var(--bg);font-size:12px;font-family:ui-monospace,monospace}
 .vbtn::-webkit-details-marker{display:none}
 .vmenu{position:absolute;z-index:10;top:100%;left:0;margin-top:4px;
-min-width:340px;max-height:60vh;overflow:auto;background:var(--bg);
+min-width:480px;max-width:90vw;max-height:60vh;overflow:auto;background:var(--bg);
 border:1px solid var(--bd);border-radius:8px;box-shadow:0 8px 24px #0006;padding:4px}
 .vhead,.vrow{display:grid;grid-template-columns:28px 28px 1fr;align-items:center;
 gap:8px;padding:5px 8px}
@@ -106,10 +106,12 @@ color:var(--mut);position:sticky;top:0;background:var(--bg);text-align:center}
 .vrow input{margin:0 auto}
 input[name=vbase]{accent-color:var(--bad)}
 input[name=vtarget]{accent-color:var(--ok)}
-.vlabel{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vlabel{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px}
+.vtext{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .vlabel .sha{font-family:ui-monospace,monospace}
-.vmark{font-size:10px;font-weight:600;padding:1px 8px;border-radius:20px;
-background:var(--sub);border:1px solid var(--bd);color:var(--fg);white-space:nowrap}
+.vmark{flex:0 0 auto;font-size:10px;font-weight:600;padding:1px 8px;
+border-radius:20px;background:var(--sub);border:1px solid var(--bd);
+color:var(--fg);white-space:nowrap}
 .vmark.review{background:var(--pillrev-bg);border-color:transparent;
 color:var(--pillrev-fg)}
 .meta a,.cm a{color:var(--acc);text-decoration:none}
@@ -511,8 +513,8 @@ func renderPicker(ctx *viewContext) string {
 		fmt.Fprintf(&b, "<label class='%s'>"+
 			"<input type=radio name=vbase value=\"%s\"%s%s>"+
 			"<input type=radio name=vtarget value=\"%s\"%s%s>"+
-			"<span class=vlabel>v%d <span class=sha>%s</span> "+
-			"<span class=st>%s</span>%s</span></label>",
+			"<span class=vlabel><span class=vtext>v%d <span class=sha>%s</span> "+
+			"<span class=st>%s</span></span>%s</span></label>",
 			rowCls, esc(v.SHA), baseChk, dis, esc(v.SHA), targetChk, dis,
 			i+1, esc(short(v.SHA, 7)), esc(when), mark)
 	}
