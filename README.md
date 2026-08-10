@@ -1,7 +1,8 @@
 # gh-interdiff
 
-A [GitHub CLI](https://cli.github.com/) extension. It reviews a pull request by
-diffing any two of its versions, without base-branch churn.
+A [GitHub CLI](https://cli.github.com/) extension. It opens a browser-based
+review interface for a pull request that lets you diff any two of its
+versions without base-branch churn.
 
 ## The problem
 
@@ -10,6 +11,10 @@ for a re-review. You want to see only the new changes. A plain diff does not
 give you this. The author may rebase, amend, squash, or add merge commits.
 Each of these rewrites the commit graph. A naive "compare two commits" view
 then shows base-branch churn that the author never wrote.
+
+For background, see [this write-up on incremental review][gist].
+
+[gist]: https://gist.github.com/thoughtpolice/9c45287550a56b2047c6311fbadebed2
 
 ## How it works
 
@@ -23,17 +28,14 @@ synthetic_T = merge-tree(--merge-base=base_T, base_now, head_T)
 review_diff = diff(synthetic_T, head_now)
 ```
 
-`head_T` is the PR head when you reviewed it. `head_now` is the current PR
-head. `synthetic_T` replays the PR content at review time onto the current
+`head_T` is the base version — the PR head when you reviewed it, or any
+version you select. `head_now` is the target version, by default the current
+PR head. `synthetic_T` replays the PR content as of `head_T` onto the current
 base as one 3-way merge. The final diff then shows only the author's new work.
 
 This method looks at trees, not commits. Merge commits, rebases, amends, and
 squashes all rewrite the commit graph, but none of them change the tree. So
 the tool is workflow-agnostic.
-
-For background, see [this write-up on incremental review][gist].
-
-[gist]: https://gist.github.com/thoughtpolice/9c45287550a56b2047c6311fbadebed2
 
 ## Install
 
@@ -42,6 +44,10 @@ gh extension install wschurman/gh-interdiff
 ```
 
 Requirements: `git` 2.38 or newer, and an authenticated `gh`.
+
+Run it from inside a local clone of the repository — the diff is computed
+with your local git. A fork checkout works; the tool finds the remote that
+matches the PR's repository.
 
 ## Usage
 
